@@ -1,0 +1,6 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+app/src/build_tools/eng_sentences.tsv

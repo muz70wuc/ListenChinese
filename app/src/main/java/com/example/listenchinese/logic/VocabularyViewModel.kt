@@ -1,0 +1,116 @@
+package com.example.hanzihoeren.logic
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.hanzihoeren.data.*
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+
+class VocabularyViewModel(
+    private val repository: PracticeRepository,
+    private val db: AppDatabase,
+    private val tts: TtsManager
+) : ViewModel() {
+    private val wordDao = db.wordDao()
+    private val knownListDao = db.knownListDao()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _selectedTab = MutableStateFlow(0) // 0 = Active, 1 = Known, 2 = All, 3 = List
+    val selectedTab: StateFlow<Int> = _selectedTab.asStateFlow()
+
+    private val _selectedListId = MutableStateFlow<Long?>(null)
+    val selectedListId: StateFlow<Long?> = _selectedListId.asStateFlow()
+
+    val lists: StateFlow<List<KnownListEntity>> = repository.observeLists()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val totalCount: StateFlow<Int> = wordDao.observeTotalCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val knownCount: StateFlow<Int> = wordDao.observeKnownCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val words: StateFlow<List<WordEntity>> = combine(_searchQuery, _selectedTab, _selectedListId) { query, tab, listId ->
+        Triple(query, tab, listId)
+    }.flatMapLatest { (query, tab, listId) ->
+        when (tab) {
+            0 -> wordDao.observeActiveSearchWords(query)
+            1 -> wordDao.observeKnownSearchWords(query)
+            2 -> wordDao.observeSearchWords(query)
+            3 -> if (listId != null) wordDao.observeWordsForListSearch(listId, query) else flowOf(emptyList())
+            else -> wordDao.observeSearchWords(query)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun setSelectedTab(tab: Int) {
+        _selectedTab.value = tab
+    }
+
+    fun setSelectedListId(listId: Long?) {
+        _selectedListId.value = listId
+    }
+
+    fun createList(name: String) {
+        viewModelScope.launch {
+            repository.createList(name)
+        }
+    }
+
+    fun deleteList(listId: Long) {
+        viewModelScope.launch {
+            repository.deleteList(listId)
+            if (_selectedListId.value == listId) {
+                _selectedListId.value = null
+                _selectedTab.value = 0
+            }
+        }
+    }
+
+    fun addWordToList(listId: Long, wordId: Long) {
+        viewModelScope.launch {
+            repository.addWordToList(listId, wordId)
+        }
+    }
+
+    fun removeWordFromList(listId: Long, wordId: Long) {
+        viewModelScope.launch {
+            repository.removeWordFromList(listId, wordId)
+        }
+    }
+
+    fun setWordStatus(wordId: Long, status: WordStatus) {
+        viewModelScope.launch {
+            repository.setWordStatus(wordId, status)
+        }
+    }
+
+    fun speak(text: String) {
+        tts.speak(text)
+    }
+
+    override fun onCleared() {
+        tts.shutdown()
+        super.onCleared()
+    }
+
+    companion object {
+        fun factory(context: Context): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                val app = context.applicationContext
+                val db = AppDatabase.getInstance(app)
+                return VocabularyViewModel(PracticeRepository(db), db, TtsManager(app)) as T
+            }
+        }
+    }
+}
