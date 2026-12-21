@@ -3,4 +3,10 @@ build/
 local.properties
 .idea/
 *.iml
+# OS and local development artifacts
+.DS_Store
+**/.DS_Store
+.kotlin/errors/
+**/.venv/
+# Expanded Tatoeba source exceeds GitHub's 100 MiB per-file limit.
 app/src/build_tools/eng_sentences.tsv
