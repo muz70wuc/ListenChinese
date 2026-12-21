@@ -1,84 +1,213 @@
 # ListenChinese
 
-ListenChinese is an offline-first Android app for learning Chinese through
-listening, vocabulary review, handwriting, quizzes, and pronunciation practice.
-The app UI is German-language.
-
-## Features
-
-The bottom navigation contains five learning areas:
-
-1. **Üben (listening practice):** Blind listening with `n+0` (sentences without
-   unknown words) and `n+1` (sentences with exactly one unknown word). Sentence
-   selection considers word error history, frequency/part of speech for the
-   `n+1` target, a practice cooldown, and an optional vocabulary list. Learners
-   can reveal the sentence, mark missed words, and set TTS speed to 1.0x, 0.75x,
-   or 0.5x.
-2. **Vokabeln (vocabulary):** Search by Hanzi, Pinyin, or translation; browse
-   **Alle**, **Bekannt**, and **Listen**; track the known/total counter; and
-   create, duplicate, rename, and delete lists. The `+` action on a word manages
-   its list memberships. List membership and the `KNOWN` word status are linked
-   by the repository logic. List progress is currently calculated from the
-   displayed search results, which are capped at 150 words, so it can be
-   incomplete for larger lists or while searching.
-3. **Schreiben (writing):** A Tianzige-style canvas with a toggleable character
-   template, clear/check/next controls, and per-character attempt and score
-   history. The current score is a rough geometric heuristic (bounding-box
-   proportions and stroke count), not Chinese handwriting recognition.
-4. **Testen (quiz):** Multiple-choice translation quizzes sourced from all
-   known words or one selected list. The current question-count choices are 5,
-   10, and 20. Questions prioritize words with higher recorded error rates.
-5. **Sprechen (pronunciation):** Word and sentence modes, microphone recording,
-   recording playback, a TTS reference, and per-target pronunciation statistics.
-   This feature is explicitly work in progress; known limitations are listed
-   below.
-
-## Architecture and data
-
-- Kotlin, Jetpack Compose, Android ViewModels, coroutines/Flow, and Room 2.6.1.
-- Room database version 6, named `hanzi_hoeren.db`, with migrations 1→2 through
-  5→6. A Room-compatible `seed.db` is copied from the app assets on first
-  creation. User progress and lists remain local; the app has no backend.
-- The checked-in seed currently contains **11,843 words**, **31,163 sentences**,
-  and **179,480 sentence-word links**. Its initial word status distribution is
-  11,543 `UNKNOWN`, 300 `LEARNING`, and 0 `KNOWN`.
-- `TtsManager` wraps Android's `TextToSpeech` API and requests a simplified
-  Chinese voice. Voice availability and offline speech recognition depend on
-  Android device services and installed language data.
-- Source data and the seed builder are under `app/src/build_tools/`.
-
-### Pronunciation work in progress
-
-The current speech score should not be treated as a reliable tone assessment:
-
-- Android `SpeechRecognizer` is asked to prefer offline recognition, but it
-  starts a separate recognition session; the recorded WAV is not supplied as
-  recognition input.
-- Text similarity is positional character matching and does not model Pinyin,
-  tones, tone sandhi, or robust sentence alignment.
-- The component labelled pitch/rhythm currently scores audio amplitude buckets,
-  not a pitch contour.
-- Automatic recording stop can leave the UI showing an active recording, and
-  recorder cleanup on that path needs improvement.
-- Custom-reference database and ViewModel methods exist, but the screen does
-  not yet provide a file-selection/reset flow.
+ListenChinese ist eine deutschsprachige Android-App zum Chinesischlernen.
+Sie verbindet Hörverständnis, Vokabelverwaltung, Handschrift, Tests und
+Ausspracheübungen. Vokabeln, Lernstände und Statistiken werden lokal in einer
+Room-Datenbank gespeichert; die App benötigt für diese Funktionen kein eigenes
+Backend.
 
 ## Screenshots
 
-Screenshots from the conversation are not present in the workspace yet. Add
-them at the paths below; the screenshot folder's
-[capture checklist](docs/screenshots/README.md) records the required states:
+Die folgenden Originalaufnahmen zeigen die fünf Bereiche der App. Die Bilder
+liegen unter [`docs/screenshots/`](docs/screenshots/); eine Zuordnung und der
+noch offene Screenshot-Wunsch stehen in der
+[Screenshot-Checkliste](docs/screenshots/README.md).
 
-- [Vocabulary header: `6 / 11843 bekannt` and HSK1 banner state](docs/screenshots/vocabulary-header-6-of-11843-hsk1.png)
-- [Vocabulary tabs: `Alle | Bekannt | Listen`](docs/screenshots/vocabulary-tabs-alle-bekannt-listen.png)
+<details>
+<summary>Üben: n+1, Lernstatus und Wiedergabegeschwindigkeit</summary>
 
-The HSK1 banner screenshot is a requested reference state; the current app only
-offers HSK1 as an example list name and does not render a dedicated HSK1 banner.
+![Üben mit n+1, Statusanzeigen und Geschwindigkeitswahl](docs/screenshots/practice-n-plus-one.png)
 
-## Setup and build
+</details>
 
-Requirements: Android Studio, Android SDK 35, and JDK 17. Open the project in
-Android Studio or use the Gradle wrapper:
+<details>
+<summary>Vokabeln: Zähler, Suche, Status und Tabs</summary>
+
+![Vokabelansicht mit 7 / 11843 bekannt und Alle | Bekannt | Listen](docs/screenshots/vocabulary-header-7-of-11843-tabs.png)
+
+</details>
+
+<details>
+<summary>Schreiben: Tianzige, HSK1-Liste und Zeichenvorlage</summary>
+
+![Schreibübung im Tianzige-Raster mit Vorlage](docs/screenshots/writing-tianzige-hsk1-template.png)
+
+</details>
+
+<details>
+<summary>Testen: 10 ausgewählt, 7 Fragen verfügbar</summary>
+
+![Testansicht mit gewählter Länge 10 und sieben verfügbaren Fragen](docs/screenshots/quiz-ten-selected-seven-available.png)
+
+</details>
+
+<details>
+<summary>Sprechen: Satzmodus, Referenz und Aufnahme</summary>
+
+![Aussprachetraining im Satzmodus mit HSK1-Liste](docs/screenshots/pronunciation-sentence-mode-hsk1.png)
+
+</details>
+
+Die Vokabelaufnahme zeigt **7 / 11843 bekannt** und bereits die bereinigte
+Tab-Leiste **Alle | Bekannt | Listen**. Ein früher gewünschter Zustand mit
+`6 / 11843 bekannt` und einem HSK1-Banner ist in den gelieferten Bildern nicht
+enthalten. HSK1 erscheint in den Screenshots als Listenfilter; die App rendert
+aktuell kein eigenes HSK1-Banner.
+
+## Die fünf Lernbereiche
+
+### Üben – verständliches Hören in kleinen Schritten
+
+Der Üben-Bereich spielt einen chinesischen Satz zunächst ohne Text ab. Nach dem
+Aufdecken werden Hanzi, Pinyin, Übersetzung und die erkannten Wörter angezeigt.
+Eine optionale Übersetzung kann vor dem Aufdecken notiert werden. Anschließend
+kann jedes Wort markiert werden, das beim Hören nicht verstanden wurde.
+
+- **n+0 (Intensiv):** Der Satz enthält keine Wörter mit Status `UNKNOWN`.
+- **n+1 (Erweitern):** Der Satz enthält genau ein unbekanntes Wort; dieses wird
+  als neues Zielwort hervorgehoben.
+- Die Satzsuche verwendet bis zu 300 gerankte Kandidaten, vermeidet kürzlich
+  geübte Sätze (Cooldown: zwei Minuten) und berücksichtigt die Fehlerhistorie
+  der enthaltenen Wörter. Für n+1 fließen zusätzlich Wortfrequenz und
+  Wortart-Flexibilität in die Priorisierung ein.
+- Innerhalb des gerankten Kandidatenpools wird ein Satz zufällig gewählt; der
+  zuletzt gezeigte Satz wird nach Möglichkeit übersprungen. Eigene Listen
+  können als Auswahlquelle dienen.
+- Die Wiedergabe lässt sich erneut starten und auf **1,0×**, **0,75×** oder
+  **0,5×** stellen. `TtsManager` verwaltet TTS-Initialisierung, Status,
+  Sprechrate, laufende Wiedergabe und Beenden der Android-TTS-Engine.
+- Beim Bewerten werden Treffer und Fehler pro Wort fortgeschrieben. Ein
+  unbekanntes Wort wird nach dem ersten Üben `LEARNING`; ein lernendes Wort
+  wird bei mindestens fünf richtigen Antworten und mindestens 80 % Genauigkeit
+  `KNOWN`. Ein Fehler bei einem bekannten Wort stuft es auf `LEARNING` zurück.
+
+### Vokabeln – Status und zentrale Listenverwaltung
+
+Die Vokabelansicht bietet die Tabs **Alle**, **Bekannt** und **Listen**, eine
+Suche über Hanzi, Pinyin und Übersetzung sowie den Kopfzähler
+„bekannt / Gesamtbestand“. Ein Wort lässt sich antippen, um es auszusprechen;
+der Status kann zwischen bekannt und nicht bekannt umgeschaltet werden.
+
+- Die `+`-Aktion eines Wortes zeigt seine Listen und erlaubt, es zu einer Liste
+  hinzuzufügen oder daraus zu entfernen.
+- Listen können erstellt, umbenannt, dupliziert oder gelöscht werden. Der
+  Daten-Layer unterstützt auch das Kopieren und Verschieben von Wörtern
+  zwischen Listen.
+- Listenmitgliedschaft und Wortstatus sind gekoppelt: Das Hinzufügen markiert
+  das Wort als bekannt; wird es aus seiner letzten Liste entfernt, wird es
+  wieder unbekannt. Auch das Löschen einer Liste kann daher Wortstatus ändern.
+- Die UI zeigt Statusfarben für bekannt und nicht bekannt. `LEARNING` wird in
+  dieser Ansicht mit den nicht bekannten Wörtern zusammengefasst.
+- Die Suche liefert höchstens 150 Einträge pro Abfrage. Die Listen-Prozentzahl
+  wird derzeit aus dieser angezeigten Liste berechnet und kann bei längeren
+  Listen oder aktiver Suche unvollständig sein.
+
+Der gelieferte Vokabel-Screenshot dokumentiert den Stand mit **7 / 11843
+bekannt**, Suchfeld, Wortkarten, `+`-Aktion und der Tab-Leiste
+**Alle | Bekannt | Listen**. HSK1 ist kein eingebauter Katalog-Banner, sondern
+ein möglicher Name einer selbst angelegten Liste.
+
+### Schreiben – chinesische Zeichen im Tianzige-Raster
+
+Die Schreibübung zeigt ein Zeichen, Pinyin und Bedeutung in einem
+Tianzige-ähnlichen Raster mit Mittellinien und diagonalen Hilfslinien. Die
+Vorlage mit dem blass eingeblendeten Zielzeichen ist ein- und ausschaltbar.
+Nutzer können Striche löschen, die Zeichnung prüfen und zum nächsten Zeichen
+wechseln.
+
+- Ohne Listenfilter stammen die Zeichen aus den als bekannt markierten
+  Vokabeln; mit Listenfilter aus den Wörtern der gewählten Liste.
+- Zeichen werden aus den Hanzi-Einträgen extrahiert und dedupliziert.
+  Ungeübte beziehungsweise bisher schwach bewertete Zeichen werden bevorzugt.
+- `character_stats` speichert Versuche, letzten Score, Score-Summe und
+  Änderungszeitpunkt.
+- **Bewertungsgrenze:** Der aktuelle Evaluator erkennt keine Strichfolge und
+  vergleicht nicht die gezeichnete Form mit dem Zielzeichen. Er bewertet
+  hauptsächlich Zeichenflächen-Proportionen und Strichanzahl; der
+  `targetCharacter`-Parameter fließt nicht in die Bewertung ein.
+
+Der Screenshot zeigt die HSK1-Liste, aktivierte Vorlage, Wortkarte und das
+Raster vor der Eingabe.
+
+### Testen – Multiple-Choice-Wiederholung
+
+Ein Test fragt Hanzi ab, zeigt Pinyin und lässt eine Übersetzungsoption
+auswählen. Antwortoptionen werden markiert; am Ende erscheint die Anzahl
+richtiger Antworten. Vor dem Start lassen sich die Auswahlquelle und die
+gewünschte Testlänge einstellen.
+
+- Auswahlquelle ist entweder **Alle Bekannten** oder eine eigene Liste.
+- Die Längenauswahl lautet **5**, **10** oder **20 Fragen**. Gibt es weniger
+  passende Wörter als gewählt, ist der Test entsprechend kürzer: Der Screenshot
+  zeigt 10 als Auswahl, aber tatsächlich sieben verfügbare Fragen (`1 / 7`).
+- Aus bis zu 100 zufällig geholten Kandidaten werden Wörter mit höherer
+  Fehlerquote bevorzugt. Die Reihenfolge wird anschließend gemischt.
+- Falsche und richtige Antworten werden im aktuellen Test gezählt, aber nicht
+  als dauerhafte Wortstatistik gespeichert. Ablenker werden aus dem
+  Wörterbestand gezogen und sind nicht auf die ausgewählte Liste beschränkt.
+
+### Sprechen – Aussprachetraining (Work in Progress)
+
+Der Aussprachebereich übt entweder einzelne Wörter oder ganze Sätze. Eine
+eigene Liste kann als Quelle dienen; standardmäßig werden bekannte Wörter
+verwendet. Im Satzmodus lädt die App bis zu 50 n+0-Sätze. Die Ansicht bietet
+Aufnehmen/Stoppen, Aufnahme anhören, Prüfen, Referenz und Nächstes.
+
+- Die Aufnahme nutzt `AudioRecord` mit 16-kHz-Mono-PCM und einer einfachen
+  Voice-Activity-Detection. Wörter werden maximal acht Sekunden, Sätze maximal
+  15 Sekunden aufgenommen; erkannte Stille kann die Aufnahme früher beenden.
+- Android `SpeechRecognizer` wird mit `zh-CN` und Offline-Präferenz angefragt.
+  Ob Offline-Erkennung verfügbar ist, hängt vom Gerät und dessen Sprachpaketen
+  ab.
+- `ToneSandhiNormalizer` berechnet derzeit eine positionsbasierte
+  Zeichenähnlichkeit; das ist keine Pinyin- oder Ton-Sandhi-Erkennung.
+- Der als Tonhöhe/Rhythmus bezeichnete Teil von `PitchContourAnalyzer` bewertet
+  momentan grobe Lautstärke-/RMS-Bereiche, keine tatsächliche Tonhöhenkontur.
+  Der Gesamtscore kombiniert Text mit 70 % und diesen Audiowert mit 30 %.
+- **Bekannter Aufnahmefehler:** Bei automatischem Stop kann die UI weiterhin
+  „Aufnahme läuft“ anzeigen. Der Auto-Stop-Pfad gibt den `AudioRecord`-Recorder
+  nicht zuverlässig frei; wiederholte Aufnahmen können dadurch beeinträchtigt
+  werden.
+- `pronunciation_stats` speichert Versuche und Scores pro Zieltext.
+  `custom_reference_audio` und Import-/Reset-Methoden im ViewModel sind
+  vorbereitet; ein Datei-Auswahl- und Reset-Bedienelement ist im Screen noch
+  nicht vorhanden. Ohne eingebundene eigene Referenz wird TTS als Referenz
+  verwendet.
+
+Der Screenshot zeigt den Satzmodus mit HSK1-Filter, Aufnahme-/Prüf-/Referenz-
+Aktionen und der WAV-Datei-Diagnose. Er dokumentiert UI-Zustand, nicht die
+Zuverlässigkeit der experimentellen Auswertung.
+
+## Architektur und Daten
+
+- **Plattform:** Kotlin, Jetpack Compose, Android ViewModels, coroutines und
+  Flow; Build mit Android Gradle Plugin 8.13.2 und Kotlin 2.0.21.
+- **Persistenz:** Room 2.6.1, Datenbankversion 6, Dateiname `hanzi_hoeren.db`.
+  Tabellen umfassen Wörter, Sätze und Satz-Wort-Verknüpfungen, eigene Listen,
+  Schreibstatistiken, Aussprachestatistiken und Referenz-Audio-Pfade.
+- **Migrationen:** Die Room-Migrationen laufen von Version 1 bis 6. Sie legen
+  Listen, Schreib- und Aussprache-Statistiken sowie die
+  `custom_reference_audio`-Tabelle an. Statusänderungen aktualisieren außerdem
+  den gespeicherten Zähler unbekannter Wörter je Satz.
+- **Vorbelegung:** `app/src/main/assets/seed.db` wird beim ersten Öffnen als
+  Datenbankgrundlage verwendet. Die Seed-Datei selbst enthält 11.843 Wörter,
+  31.163 Sätze und 179.480 Verknüpfungen. In der Rohdatei sind 11.543 Wörter
+  `UNKNOWN` und 300 `LEARNING`; die Erstinitialisierung/Migration setzt
+  Wortstatus auf `UNKNOWN`, sodass der Rohdatei-Status nicht dem frisch
+  migrierten App-Status entsprechen muss.
+- **Quellaufbereitung:** [`app/src/build_tools/build_seed_db.py`](app/src/build_tools/build_seed_db.py)
+  baut die Room-kompatible Seed-Datenbank aus CC-CEDICT- und
+  Tatoeba-Quelldaten. Der Seed und Lernfortschritt bleiben lokal; es gibt keinen
+  App-Server.
+- **TTS:** `TtsManager` fordert eine vereinfachte chinesische Stimme an,
+  meldet Initialisierung und fehlende Sprachdaten und verwaltet Wiedergabe
+  sowie Sprechrate. Eine installierte Stimme und Offline-Sprachdienste sind
+  Android-Systemvoraussetzungen.
+
+## Setup und Build
+
+Voraussetzungen: Android Studio, Android SDK 35 und JDK 17 oder kompatibel.
+Projekt in Android Studio öffnen oder den Gradle-Wrapper verwenden:
 
 ```sh
 ./gradlew compileDebugKotlin
@@ -86,38 +215,37 @@ Android Studio or use the Gradle wrapper:
 ./gradlew assembleDebug
 ```
 
-The debug APK is produced under `app/build/outputs/apk/debug/`. The repository
-currently has no `app/src/test` source files, so the unit-test task has no
-project-authored test cases to run.
-
-To inspect the seed-builder options:
+Das Debug-APK liegt anschließend unter
+`app/build/outputs/apk/debug/`. Im Repository sind derzeit keine Dateien unter
+`app/src/test`; der Unit-Test-Task hat deshalb keine projektspezifischen Tests.
+Optionen des Seed-Builders lassen sich anzeigen mit:
 
 ```sh
 python3 app/src/build_tools/build_seed_db.py --help
 ```
 
-`app/src/build_tools/eng_sentences.tsv` is an expanded raw-data file of about
-104 MB and is ignored by Git. GitHub blocks individual files larger than
-100 MiB; do not add this expanded file to a commit. The compressed
-`eng_sentences.tsv.bz2` source is kept in the repository instead.
+Die entpackte `app/src/build_tools/eng_sentences.tsv` ist ungefähr 104 MB groß
+und wird von Git ignoriert. GitHub blockiert einzelne Dateien über 100 MiB;
+diese Rohdatei darf daher nicht hinzugefügt werden. Die komprimierte
+`eng_sentences.tsv.bz2`-Quelldatei ist im Repository enthalten.
 
-## Data sources and licenses
+## Datenquellen und Lizenzen
 
-The MIT license in this repository applies to the app code only. It does not
-relicense third-party dictionary or sentence data:
+Die MIT-Lizenz in diesem Repository betrifft den App-Code, nicht die
+Drittanbieter-Daten:
 
-- [CC-CEDICT](https://cc-cedict.org/wiki/) is licensed under
+- [CC-CEDICT](https://cc-cedict.org/wiki/) steht unter
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
-- [Tatoeba's terms of use](https://tatoeba.org/en/terms_of_use) state that text
-  sentences use CC BY 2.0 France by default, while individual entries can have
-  different licenses. Reusers must preserve required author attribution and
-  verify the license of each reused item.
+- Laut [Tatoeba-Nutzungsbedingungen](https://tatoeba.org/en/terms_of_use)
+  stehen Textsätze standardmäßig unter CC BY 2.0 France; einzelne Einträge
+  können abweichende Lizenzen haben. Bei Wiederverwendung sind die jeweilige
+  Lizenz und die erforderliche Autorennennung zu beachten.
 
-The current seed schema stores sentence text but not contributor attribution.
-Before redistributing or reusing the Tatoeba-derived seed, confirm that the
-source export and its attribution obligations are satisfied. Do not assume
-that the app's MIT license covers the data.
+Das aktuelle Seed-Schema speichert Satztext, aber keine Beiträger-
+Attributionen. Vor einer Weiterverteilung oder Wiederverwendung der
+Tatoeba-abgeleiteten Daten müssen Export und Attributionspflichten geprüft
+werden. Die MIT-Lizenz hebt diese Anforderungen nicht auf.
 
-## License
+## Lizenz
 
-See [LICENSE](LICENSE).
+Siehe [LICENSE](LICENSE).
