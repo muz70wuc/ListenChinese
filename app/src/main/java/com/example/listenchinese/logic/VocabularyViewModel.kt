@@ -19,7 +19,7 @@ class VocabularyViewModel(
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
-    private val _selectedTab = MutableStateFlow(0) // 0 = Alle, 1 = Bekannt, 2 = List
+    private val _selectedTab = MutableStateFlow(0) // 0 = Alle, 1 = Bekannt, 2 = Listen
     val selectedTab: StateFlow<Int> = _selectedTab.asStateFlow()
 
     private val _selectedListId = MutableStateFlow<Long?>(null)
@@ -39,7 +39,7 @@ class VocabularyViewModel(
         Triple(query, tab, listId)
     }.flatMapLatest { (query, tab, listId) ->
         when {
-            listId != null -> wordDao.observeWordsForListSearch(listId, query)
+            tab == 2 && listId != null -> wordDao.observeWordsForListSearch(listId, query)
             tab == 1 -> wordDao.observeKnownSearchWords(query)
             else -> wordDao.observeSearchWords(query)
         }
@@ -67,6 +67,28 @@ class VocabularyViewModel(
         }
     }
 
+    fun duplicateList(listId: Long, newName: String) {
+        viewModelScope.launch {
+            runCatching {
+                val newId = repository.duplicateList(listId, newName)
+                _selectedListId.value = newId
+                _selectedTab.value = 2
+            }
+        }
+    }
+
+    fun copyWordsBetweenLists(fromListId: Long, toListId: Long) {
+        viewModelScope.launch {
+            repository.copyWordsBetweenLists(fromListId, toListId)
+        }
+    }
+
+    fun moveWordsBetweenLists(fromListId: Long, toListId: Long) {
+        viewModelScope.launch {
+            repository.moveWordsBetweenLists(fromListId, toListId)
+        }
+    }
+
     fun renameList(listId: Long, name: String) {
         viewModelScope.launch {
             repository.renameList(listId, name)
@@ -78,7 +100,6 @@ class VocabularyViewModel(
             repository.deleteList(listId)
             if (_selectedListId.value == listId) {
                 _selectedListId.value = null
-                _selectedTab.value = 0
             }
         }
     }
@@ -91,21 +112,15 @@ class VocabularyViewModel(
         }
     }
 
+    fun toggleWordInList(listId: Long, wordId: Long) {
+        viewModelScope.launch {
+            repository.toggleWordInList(listId, wordId)
+        }
+    }
+
     fun updateWordLists(wordId: Long, selectedListIds: Set<Long>) {
         viewModelScope.launch {
             repository.updateWordLists(wordId, selectedListIds)
-        }
-    }
-
-    fun addWordToList(listId: Long, wordId: Long) {
-        viewModelScope.launch {
-            repository.addWordToList(listId, wordId)
-        }
-    }
-
-    fun removeWordFromList(listId: Long, wordId: Long) {
-        viewModelScope.launch {
-            repository.removeWordFromList(listId, wordId)
         }
     }
 

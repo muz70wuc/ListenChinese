@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -39,37 +40,18 @@ fun VocabularyScreen(
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf<KnownListEntity?>(null) }
-    var showAddToListDialog by remember { mutableStateOf<WordEntity?>(null) }
+    var showDuplicateDialog by remember { mutableStateOf<KnownListEntity?>(null) }
     var newListText by remember { mutableStateOf("") }
     var renameListText by remember { mutableStateOf("") }
+    var duplicateListText by remember { mutableStateOf("") }
 
     val activeList = lists.firstOrNull { it.id == selectedListId }
-    val customListIndex = lists.indexOfFirst { it.id == selectedListId }
-    val totalTabs = maxOf(1, 2 + lists.size)
-    val selectedTabIndex = when {
-        selectedListId != null && customListIndex >= 0 -> (2 + customListIndex).coerceIn(0, totalTabs - 1)
-        tab in 0..1 -> tab.coerceIn(0, totalTabs - 1)
-        else -> 0
-    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Vokabeln ($knownCount / $totalCount bekannt)") },
                 actions = {
-                    if (activeList != null) {
-                        IconButton(onClick = {
-                            renameListText = activeList.name
-                            showRenameDialog = activeList
-                        }) {
-                            Icon(Icons.Default.Edit, contentDescription = "Liste umbenennen")
-                        }
-                        IconButton(onClick = {
-                            viewModel.deleteList(activeList.id)
-                        }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Liste löschen", tint = MaterialTheme.colorScheme.error)
-                        }
-                    }
                     IconButton(onClick = { showCreateDialog = true }) {
                         Icon(Icons.Default.Add, contentDescription = "Neue Liste erstellen")
                     }
@@ -93,31 +75,134 @@ fun VocabularyScreen(
             )
             Spacer(Modifier.height(8.dp))
 
-            ScrollableTabRow(
-                selectedTabIndex = selectedTabIndex,
-                edgePadding = 0.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            TabRow(selectedTabIndex = tab, modifier = Modifier.fillMaxWidth()) {
                 Tab(
-                    selected = selectedTabIndex == 0,
+                    selected = tab == 0,
                     onClick = { viewModel.setSelectedTab(0); viewModel.setSelectedListId(null) },
                     text = { Text("Alle") }
                 )
                 Tab(
-                    selected = selectedTabIndex == 1,
+                    selected = tab == 1,
                     onClick = { viewModel.setSelectedTab(1); viewModel.setSelectedListId(null) },
                     text = { Text("Bekannt") }
                 )
-                lists.forEachIndexed { index, list ->
-                    val tabIdx = 2 + index
-                    Tab(
-                        selected = selectedTabIndex == tabIdx,
-                        onClick = { viewModel.setSelectedListId(list.id); viewModel.setSelectedTab(2) },
-                        text = { Text(list.name) }
-                    )
-                }
+                Tab(
+                    selected = tab == 2,
+                    onClick = {
+                        viewModel.setSelectedTab(2)
+                        if (selectedListId == null && lists.isNotEmpty()) {
+                            viewModel.setSelectedListId(lists.first().id)
+                        }
+                    },
+                    text = { Text("Listen") }
+                )
             }
             Spacer(Modifier.height(8.dp))
+
+            if (tab == 2) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (lists.isEmpty()) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "Keine eigenen Listen vorhanden.",
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Button(onClick = { showCreateDialog = true }) {
+                                    Icon(Icons.Default.Add, contentDescription = null)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Erste Liste erstellen (z. B. HSK1)")
+                                }
+                            }
+                        }
+                    } else {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(lists, key = { it.id }) { list ->
+                                val isSelected = list.id == selectedListId
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = { viewModel.setSelectedListId(list.id) },
+                                    label = { Text(list.name) }
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+
+                        if (activeList != null) {
+                            val knownWordsInList = words.count { it.status == WordStatus.KNOWN }
+                            val totalWordsInList = words.size
+                            val knownRatio = if (totalWordsInList > 0) knownWordsInList.toFloat() / totalWordsInList else 0f
+
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = activeList.name,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                text = "Statistik: $knownWordsInList / $totalWordsInList bekannt (${(knownRatio * 100).toInt()}%)",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.tertiary
+                                            )
+                                        }
+
+                                        Row {
+                                            IconButton(onClick = {
+                                                duplicateListText = "${activeList.name} (Kopie)"
+                                                showDuplicateDialog = activeList
+                                            }) {
+                                                Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Duplizieren")
+                                            }
+                                            IconButton(onClick = {
+                                                renameListText = activeList.name
+                                                showRenameDialog = activeList
+                                            }) {
+                                                Icon(Icons.Default.Edit, contentDescription = "Umbenennen")
+                                            }
+                                            IconButton(onClick = {
+                                                viewModel.deleteList(activeList.id)
+                                            }) {
+                                                Icon(Icons.Default.Delete, contentDescription = "Löschen", tint = MaterialTheme.colorScheme.error)
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    LinearProgressIndicator(
+                                        progress = { knownRatio },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    }
+                }
+            }
 
             LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
@@ -126,12 +211,16 @@ fun VocabularyScreen(
                 items(words, key = { it.id }) { word ->
                     WordItem(
                         word = word,
+                        lists = lists,
                         onSpeak = { viewModel.speak(word.hanzi) },
                         onToggleStatus = {
                             val next = if (word.status == WordStatus.KNOWN) WordStatus.UNKNOWN else WordStatus.KNOWN
                             viewModel.setWordStatus(word.id, next)
                         },
-                        onAddToList = { showAddToListDialog = word }
+                        onToggleWordInList = { listId ->
+                            viewModel.toggleWordInList(listId, word.id)
+                        },
+                        viewModel = viewModel
                     )
                 }
             }
@@ -146,7 +235,7 @@ fun VocabularyScreen(
                 OutlinedTextField(
                     value = newListText,
                     onValueChange = { newListText = it },
-                    placeholder = { Text("z. B. Meine Favoriten") },
+                    placeholder = { Text("z. B. HSK1, HSK2, Prüfung") },
                     singleLine = true
                 )
             },
@@ -163,6 +252,33 @@ fun VocabularyScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showCreateDialog = false }) { Text("Abbrechen") }
+            }
+        )
+    }
+
+    showDuplicateDialog?.let { list ->
+        AlertDialog(
+            onDismissRequest = { showDuplicateDialog = null },
+            title = { Text("Liste duplizieren: ${list.name}") },
+            text = {
+                OutlinedTextField(
+                    value = duplicateListText,
+                    onValueChange = { duplicateListText = it },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (duplicateListText.isNotBlank()) {
+                            viewModel.duplicateList(list.id, duplicateListText.trim())
+                            showDuplicateDialog = null
+                        }
+                    }
+                ) { Text("Duplizieren") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDuplicateDialog = null }) { Text("Abbrechen") }
             }
         )
     }
@@ -193,73 +309,35 @@ fun VocabularyScreen(
             }
         )
     }
-
-    showAddToListDialog?.let { word ->
-        var wordListIds by remember(word.id) { mutableStateOf<Set<Long>>(emptySet()) }
-        LaunchedEffect(word.id) {
-            viewModel.getWordListIds(word.id) { ids ->
-                wordListIds = ids.toSet()
-            }
-        }
-
-        AlertDialog(
-            onDismissRequest = { showAddToListDialog = null },
-            title = { Text("In Listen verwalten: ${word.hanzi}") },
-            text = {
-                Column {
-                    if (lists.isEmpty()) {
-                        Text("Keine benutzerdefinierten Listen vorhanden. Erstelle oben über das „+“ eine neue Liste.")
-                    } else {
-                        lists.forEach { list ->
-                            val isChecked = list.id in wordListIds
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
-                            ) {
-                                Checkbox(
-                                    checked = isChecked,
-                                    onCheckedChange = { checked ->
-                                        wordListIds = if (checked) wordListIds + list.id else wordListIds - list.id
-                                    }
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(text = list.name, style = MaterialTheme.typography.bodyLarge)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.updateWordLists(word.id, wordListIds)
-                        showAddToListDialog = null
-                    }
-                ) { Text("Speichern") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddToListDialog = null }) { Text("Abbrechen") }
-            }
-        )
-    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WordItem(
     word: WordEntity,
+    lists: List<KnownListEntity>,
     onSpeak: () -> Unit,
     onToggleStatus: () -> Unit,
-    onAddToList: () -> Unit
+    onToggleWordInList: (Long) -> Unit,
+    viewModel: VocabularyViewModel
 ) {
+    var showMenu by remember { mutableStateOf(false) }
+    var wordListIds by remember(word.id) { mutableStateOf<Set<Long>>(emptySet()) }
+
+    LaunchedEffect(showMenu) {
+        if (showMenu) {
+            viewModel.getWordListIds(word.id) { ids ->
+                wordListIds = ids.toSet()
+            }
+        }
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(
                 onClick = onSpeak,
-                onLongClick = onAddToList
+                onLongClick = { showMenu = true }
             ),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
@@ -279,19 +357,55 @@ private fun WordItem(
                 Text(text = word.translation, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onAddToList) {
-                    Icon(Icons.AutoMirrored.Filled.List, contentDescription = "In Listen verwalten")
+                Box {
+                    IconButton(onClick = { showMenu = true }) {
+                        Icon(Icons.Default.Add, contentDescription = "In Listen verwalten")
+                    }
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false }
+                    ) {
+                        if (lists.isEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text("Keine Listen vorhanden") },
+                                onClick = { showMenu = false }
+                            )
+                        } else {
+                            lists.forEach { list ->
+                                val inList = list.id in wordListIds
+                                DropdownMenuItem(
+                                    text = { Text(list.name) },
+                                    trailingIcon = {
+                                        if (inList) {
+                                            Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        }
+                                    },
+                                    onClick = {
+                                        wordListIds = if (inList) wordListIds - list.id else wordListIds + list.id
+                                        onToggleWordInList(list.id)
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
+
                 IconButton(onClick = onSpeak) {
                     Icon(Icons.Default.PlayArrow, contentDescription = "Aussprechen")
                 }
-                IconButton(onClick = onToggleStatus) {
-                    Icon(
-                        imageVector = if (word.status == WordStatus.KNOWN) Icons.Default.Check else Icons.Default.Add,
-                        contentDescription = "Status umschalten",
-                        tint = if (word.status == WordStatus.KNOWN) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+
+                val isKnown = word.status == WordStatus.KNOWN
+                FilterChip(
+                    selected = isKnown,
+                    onClick = onToggleStatus,
+                    label = { Text(if (isKnown) "Bekannt" else "Unbekannt") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                        labelColor = MaterialTheme.colorScheme.onErrorContainer
                     )
-                }
+                )
             }
         }
     }

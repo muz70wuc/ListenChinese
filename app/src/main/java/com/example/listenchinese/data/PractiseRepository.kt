@@ -183,6 +183,46 @@ class PracticeRepository(
 
     suspend fun renameList(listId: Long, name: String) = knownListDao.updateListName(listId, name)
 
+    suspend fun duplicateList(listId: Long, newName: String): Long {
+        return db.withTransaction {
+            val newListId = createList(newName)
+            val wordIds = knownListDao.getWordIdsForList(listId)
+            val refs = wordIds.map { KnownListWordCrossRef(newListId, it) }
+            knownListDao.addWordsToList(refs)
+            newListId
+        }
+    }
+
+    suspend fun copyWordsBetweenLists(fromListId: Long, toListId: Long) {
+        db.withTransaction {
+            val wordIds = knownListDao.getWordIdsForList(fromListId)
+            for (wId in wordIds) {
+                addWordToList(toListId, wId)
+            }
+        }
+    }
+
+    suspend fun moveWordsBetweenLists(fromListId: Long, toListId: Long) {
+        db.withTransaction {
+            val wordIds = knownListDao.getWordIdsForList(fromListId)
+            for (wId in wordIds) {
+                addWordToList(toListId, wId)
+                removeWordFromList(fromListId, wId)
+            }
+        }
+    }
+
+    suspend fun toggleWordInList(listId: Long, wordId: Long) {
+        db.withTransaction {
+            val currentListIds = knownListDao.getListIdsForWord(wordId)
+            if (listId in currentListIds) {
+                removeWordFromList(listId, wordId)
+            } else {
+                addWordToList(listId, wordId)
+            }
+        }
+    }
+
     suspend fun deleteList(listId: Long) {
         db.withTransaction {
             val wordIds = knownListDao.getWordIdsForList(listId)

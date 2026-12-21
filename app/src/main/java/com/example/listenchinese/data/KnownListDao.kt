@@ -26,6 +26,9 @@ interface KnownListDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addWordToList(crossRef: KnownListWordCrossRef)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addWordsToList(crossRefs: List<KnownListWordCrossRef>)
+
     @Query("DELETE FROM known_list_words WHERE listId = :listId AND wordId = :wordId")
     suspend fun removeWordFromList(listId: Long, wordId: Long)
 
