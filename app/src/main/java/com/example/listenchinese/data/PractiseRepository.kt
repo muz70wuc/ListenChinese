@@ -222,6 +222,23 @@ class PracticeRepository(
         }
     }
 
+    suspend fun getListIdsForWord(wordId: Long): List<Long> = knownListDao.getListIdsForWord(wordId)
+
+    suspend fun updateWordLists(wordId: Long, selectedListIds: Set<Long>) {
+        db.withTransaction {
+            val currentIds = knownListDao.getListIdsForWord(wordId).toSet()
+            val toAdd = selectedListIds - currentIds
+            val toRemove = currentIds - selectedListIds
+
+            for (lId in toAdd) {
+                addWordToList(lId, wordId)
+            }
+            for (lId in toRemove) {
+                removeWordFromList(lId, wordId)
+            }
+        }
+    }
+
     fun observeWordsForList(listId: Long): Flow<List<WordEntity>> = knownListDao.observeWordsForList(listId)
 
     fun observeSentenceCount(mode: PracticeMode): Flow<Int> =

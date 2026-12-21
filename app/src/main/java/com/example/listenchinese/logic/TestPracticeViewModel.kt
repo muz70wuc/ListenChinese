@@ -17,11 +17,18 @@ data class TestQuestion(
 )
 
 class TestPracticeViewModel(
-    repository: PracticeRepository,
+    private val repository: PracticeRepository,
     db: AppDatabase,
     private val tts: TtsManager
 ) : ViewModel() {
     private val wordDao = db.wordDao()
+    private val knownListDao = db.knownListDao()
+
+    private val _selectedListId = MutableStateFlow<Long?>(null)
+    val selectedListId: StateFlow<Long?> = _selectedListId.asStateFlow()
+
+    val lists: StateFlow<List<KnownListEntity>> = repository.observeLists()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _questions = MutableStateFlow<List<TestQuestion>>(emptyList())
     val questions: StateFlow<List<TestQuestion>> = _questions.asStateFlow()
@@ -42,17 +49,28 @@ class TestPracticeViewModel(
         loadTest()
     }
 
+    fun setSelectedList(listId: Long?) {
+        _selectedListId.value = listId
+        loadTest()
+    }
+
     fun loadTest() {
         viewModelScope.launch {
-            val knownWords = wordDao.getRandomKnownWords(10)
-            if (knownWords.isEmpty()) {
+            val listId = _selectedListId.value
+            val wordsToTest = if (listId == null) {
+                wordDao.getRandomKnownWords(10)
+            } else {
+                knownListDao.getRandomWordsForList(listId, 10)
+            }
+
+            if (wordsToTest.isEmpty()) {
                 _questions.value = emptyList()
                 _isCompleted.value = true
                 return@launch
             }
 
             val qList = mutableListOf<TestQuestion>()
-            for (w in knownWords) {
+            for (w in wordsToTest) {
                 val distractors = wordDao.getRandomDistractors(w.id)
                 val options = (distractors.map { it.translation } + w.translation).shuffled()
                 val correctIdx = options.indexOf(w.translation)

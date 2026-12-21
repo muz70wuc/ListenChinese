@@ -1,6 +1,8 @@
 package com.example.hanzihoeren.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,6 +25,8 @@ import com.example.hanzihoeren.logic.TestPracticeViewModel
 fun TestPracticeScreen(
     viewModel: TestPracticeViewModel
 ) {
+    val lists by viewModel.lists.collectAsStateWithLifecycle()
+    val selectedListId by viewModel.selectedListId.collectAsStateWithLifecycle()
     val questions by viewModel.questions.collectAsStateWithLifecycle()
     val currentIndex by viewModel.currentIndex.collectAsStateWithLifecycle()
     val selectedAnswer by viewModel.selectedAnswer.collectAsStateWithLifecycle()
@@ -72,12 +76,38 @@ fun TestPracticeScreen(
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                item {
+                    FilterChip(
+                        selected = selectedListId == null,
+                        onClick = { viewModel.setSelectedList(null) },
+                        label = { Text("Alle Bekannten") }
+                    )
+                }
+                items(lists, key = { it.id }) { list ->
+                    FilterChip(
+                        selected = selectedListId == list.id,
+                        onClick = { viewModel.setSelectedList(list.id) },
+                        label = { Text(list.name) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+
             if (questions.isEmpty() && !isCompleted) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                Box(modifier = Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "Keine bekannten Vokabeln im ausgewählten Scope.\nMarkiere Vokabeln als „Bekannt“.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             } else if (isCompleted) {
-                Spacer(Modifier.height(40.dp))
+                Spacer(Modifier.height(20.dp))
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)

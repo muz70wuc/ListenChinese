@@ -45,6 +45,9 @@ interface KnownListDao {
     @Query("SELECT wordId FROM known_list_words WHERE listId = :listId")
     suspend fun getWordIdsForList(listId: Long): List<Long>
 
+    @Query("SELECT listId FROM known_list_words WHERE wordId = :wordId")
+    suspend fun getListIdsForWord(wordId: Long): List<Long>
+
     @Query("SELECT COUNT(*) FROM known_list_words WHERE wordId = :wordId")
     suspend fun getListCountForWord(wordId: Long): Int
 

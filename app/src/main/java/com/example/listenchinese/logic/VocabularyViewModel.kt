@@ -15,12 +15,11 @@ class VocabularyViewModel(
     private val tts: TtsManager
 ) : ViewModel() {
     private val wordDao = db.wordDao()
-    private val knownListDao = db.knownListDao()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
-    private val _selectedTab = MutableStateFlow(0) // 0 = Active, 1 = Known, 2 = All, 3 = List
+    private val _selectedTab = MutableStateFlow(0) // 0 = Alle, 1 = Bekannt, 2 = List
     val selectedTab: StateFlow<Int> = _selectedTab.asStateFlow()
 
     private val _selectedListId = MutableStateFlow<Long?>(null)
@@ -39,11 +38,9 @@ class VocabularyViewModel(
     val words: StateFlow<List<WordEntity>> = combine(_searchQuery, _selectedTab, _selectedListId) { query, tab, listId ->
         Triple(query, tab, listId)
     }.flatMapLatest { (query, tab, listId) ->
-        when (tab) {
-            0 -> wordDao.observeActiveSearchWords(query)
-            1 -> wordDao.observeKnownSearchWords(query)
-            2 -> wordDao.observeSearchWords(query)
-            3 -> if (listId != null) wordDao.observeWordsForListSearch(listId, query) else flowOf(emptyList())
+        when {
+            listId != null -> wordDao.observeWordsForListSearch(listId, query)
+            tab == 1 -> wordDao.observeKnownSearchWords(query)
             else -> wordDao.observeSearchWords(query)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -62,7 +59,17 @@ class VocabularyViewModel(
 
     fun createList(name: String) {
         viewModelScope.launch {
-            repository.createList(name)
+            runCatching {
+                val listId = repository.createList(name)
+                _selectedListId.value = listId
+                _selectedTab.value = 2
+            }
+        }
+    }
+
+    fun renameList(listId: Long, name: String) {
+        viewModelScope.launch {
+            repository.renameList(listId, name)
         }
     }
 
@@ -73,6 +80,20 @@ class VocabularyViewModel(
                 _selectedListId.value = null
                 _selectedTab.value = 0
             }
+        }
+    }
+
+    fun getWordListIds(wordId: Long, onResult: (List<Long>) -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                repository.getListIdsForWord(wordId)
+            }.onSuccess { onResult(it) }
+        }
+    }
+
+    fun updateWordLists(wordId: Long, selectedListIds: Set<Long>) {
+        viewModelScope.launch {
+            repository.updateWordLists(wordId, selectedListIds)
         }
     }
 
