@@ -27,6 +27,9 @@ class CharacterPracticeViewModel(
     private val _selectedListId = MutableStateFlow<Long?>(null)
     val selectedListId: StateFlow<Long?> = _selectedListId.asStateFlow()
 
+    private val _showGuideTemplate = MutableStateFlow(true)
+    val showGuideTemplate: StateFlow<Boolean> = _showGuideTemplate.asStateFlow()
+
     val lists: StateFlow<List<KnownListEntity>> = repository.observeLists()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -73,6 +76,10 @@ class CharacterPracticeViewModel(
 
     private val _lastScore = MutableStateFlow<Int?>(null)
     val lastScore: StateFlow<Int?> = _lastScore.asStateFlow()
+
+    fun toggleGuideTemplate() {
+        _showGuideTemplate.value = !_showGuideTemplate.value
+    }
 
     fun setSelectedList(listId: Long?) {
         _selectedListId.value = listId

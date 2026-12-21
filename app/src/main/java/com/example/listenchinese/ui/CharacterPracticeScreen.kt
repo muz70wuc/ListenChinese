@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
@@ -14,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke as CanvasStroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -22,7 +24,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.hanzihoeren.logic.CharacterEvaluator
 import com.example.hanzihoeren.logic.CharacterPracticeViewModel
 import com.example.hanzihoeren.logic.Stroke
 
@@ -36,6 +37,7 @@ fun CharacterPracticeScreen(
     val practiceItems by viewModel.practiceItems.collectAsStateWithLifecycle()
     val currentIndex by viewModel.currentIndex.collectAsStateWithLifecycle()
     val lastScore by viewModel.lastScore.collectAsStateWithLifecycle()
+    val showGuideTemplate by viewModel.showGuideTemplate.collectAsStateWithLifecycle()
 
     val currentItem = practiceItems.getOrNull(currentIndex)
 
@@ -49,7 +51,21 @@ fun CharacterPracticeScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("Schreiben (Tianzige)") })
+            TopAppBar(
+                title = { Text("Schreiben (Tianzige)") },
+                actions = {
+                    FilterChip(
+                        selected = showGuideTemplate,
+                        onClick = viewModel::toggleGuideTemplate,
+                        label = { Text("Vorlage") },
+                        leadingIcon = {
+                            if (showGuideTemplate) {
+                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    )
+                }
+            )
         },
         bottomBar = {
             if (currentItem != null) {
@@ -194,10 +210,21 @@ fun CharacterPracticeScreen(
                                     }
                                 }
                             )
-                        }
+                        },
+                    contentAlignment = Alignment.Center
                 ) {
                     val lineColor = MaterialTheme.colorScheme.outlineVariant
                     val primaryColor = MaterialTheme.colorScheme.primary
+
+                    if (showGuideTemplate) {
+                        Text(
+                            text = currentItem.character,
+                            fontSize = 200.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.LightGray.copy(alpha = 0.35f),
+                            textAlign = TextAlign.Center
+                        )
+                    }
 
                     Canvas(modifier = Modifier.matchParentSize()) {
                         val w = size.width

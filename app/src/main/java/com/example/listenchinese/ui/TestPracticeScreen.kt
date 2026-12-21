@@ -27,6 +27,7 @@ fun TestPracticeScreen(
 ) {
     val lists by viewModel.lists.collectAsStateWithLifecycle()
     val selectedListId by viewModel.selectedListId.collectAsStateWithLifecycle()
+    val targetQuestionCount by viewModel.targetQuestionCount.collectAsStateWithLifecycle()
     val questions by viewModel.questions.collectAsStateWithLifecycle()
     val currentIndex by viewModel.currentIndex.collectAsStateWithLifecycle()
     val selectedAnswer by viewModel.selectedAnswer.collectAsStateWithLifecycle()
@@ -93,6 +94,20 @@ fun TestPracticeScreen(
                         onClick = { viewModel.setSelectedList(list.id) },
                         label = { Text(list.name) }
                     )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+
+            val countOptions = listOf(5, 10, 20)
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                countOptions.forEachIndexed { index, cnt ->
+                    SegmentedButton(
+                        selected = targetQuestionCount == cnt,
+                        onClick = { viewModel.setQuestionCount(cnt) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = countOptions.size)
+                    ) {
+                        Text("$cnt Fragen")
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))

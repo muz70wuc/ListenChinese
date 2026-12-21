@@ -23,7 +23,7 @@ data class SpeechPracticeItem(
 )
 
 class SpeechPracticeViewModel(
-    repository: PracticeRepository,
+    private val repository: PracticeRepository,
     db: AppDatabase,
     private val tts: TtsManager,
     private val context: Context
@@ -62,9 +62,11 @@ class SpeechPracticeViewModel(
     val pronunciationStats: StateFlow<List<PronunciationStatEntity>> = pronunciationStatDao.observeAllStats()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val practiceItems: StateFlow<List<SpeechPracticeItem>> = combine(words, pronunciationStats, _practiceModeWord) { wordList, statsList, isWord ->
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val practiceItems: StateFlow<List<SpeechPracticeItem>> = combine(_selectedListId, _practiceModeWord, words, pronunciationStats) { listId, isWord, wordList, statsList ->
         val statMap = statsList.associateBy { it.targetText }
         val items = mutableListOf<SpeechPracticeItem>()
+
         if (isWord) {
             for (w in wordList) {
                 items.add(
@@ -78,14 +80,15 @@ class SpeechPracticeViewModel(
                 )
             }
         } else {
-            for (w in wordList.take(50)) {
+            val sentencePool = repository.nextSentences(PracticeMode.N_PLUS_0, 50, listId)
+            for (s in sentencePool) {
                 items.add(
                     SpeechPracticeItem(
-                        id = w.id,
-                        text = w.hanzi,
-                        pinyin = w.pinyin,
-                        translation = w.translation,
-                        isSentence = false
+                        id = s.sentence.id,
+                        text = s.sentence.hanzi,
+                        pinyin = s.sentence.pinyin,
+                        translation = s.sentence.translation,
+                        isSentence = true
                     )
                 )
             }
@@ -169,7 +172,12 @@ class SpeechPracticeViewModel(
                 val recognized = SpeechRecognitionEngine.recognize(context)
                 val audioFile = recorderManager.stopRecording()
 
-                val textScore = ToneSandhiNormalizer.calculateSimilarity(targetText, recognized)
+                val isWordMode = _practiceModeWord.value
+                val textScore = if (isWordMode) {
+                    ToneSandhiNormalizer.calculateSimilarity(targetText, recognized)
+                } else {
+                    ToneSandhiNormalizer.calculateSentenceSimilarity(targetText, recognized)
+                }
                 val pitchScore = PitchContourAnalyzer.analyze(audioFile)
 
                 if (audioFile == null || !audioFile.exists() || audioFile.length() <= 44 || (textScore == 0 && pitchScore == 0)) {

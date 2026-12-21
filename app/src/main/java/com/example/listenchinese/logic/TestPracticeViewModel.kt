@@ -27,6 +27,9 @@ class TestPracticeViewModel(
     private val _selectedListId = MutableStateFlow<Long?>(null)
     val selectedListId: StateFlow<Long?> = _selectedListId.asStateFlow()
 
+    private val _targetQuestionCount = MutableStateFlow(10)
+    val targetQuestionCount: StateFlow<Int> = _targetQuestionCount.asStateFlow()
+
     val lists: StateFlow<List<KnownListEntity>> = repository.observeLists()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -54,23 +57,33 @@ class TestPracticeViewModel(
         loadTest()
     }
 
+    fun setQuestionCount(count: Int) {
+        _targetQuestionCount.value = count
+        loadTest()
+    }
+
     fun loadTest() {
         viewModelScope.launch {
             val listId = _selectedListId.value
-            val wordsToTest = if (listId == null) {
-                wordDao.getRandomKnownWords(10)
+            val candidatePool = if (listId == null) {
+                wordDao.getRandomKnownWords(100)
             } else {
-                knownListDao.getRandomWordsForList(listId, 10)
+                knownListDao.getRandomWordsForList(listId, 100)
             }
 
-            if (wordsToTest.isEmpty()) {
+            if (candidatePool.isEmpty()) {
                 _questions.value = emptyList()
                 _isCompleted.value = true
                 return@launch
             }
 
+            // Weighted selection: prioritize words with higher error rates / weakness
+            val sortedPool = candidatePool.sortedByDescending { Ranking.weakness(it) }
+            val countToTake = minOf(_targetQuestionCount.value, sortedPool.size)
+            val selectedWords = sortedPool.take(countToTake).shuffled()
+
             val qList = mutableListOf<TestQuestion>()
-            for (w in wordsToTest) {
+            for (w in selectedWords) {
                 val distractors = wordDao.getRandomDistractors(w.id)
                 val options = (distractors.map { it.translation } + w.translation).shuffled()
                 val correctIdx = options.indexOf(w.translation)
