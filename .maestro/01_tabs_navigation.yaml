@@ -1,0 +1,26 @@
+appId: com.example.hanzihoeren
+---
+- launchApp:
+    clearState: false
+- assertVisible: "Üben"
+- assertVisible: "n+0 (Intensiv)"
+- assertVisible: "n+1 (Erweitern)"
+
+- tapOn: "Vokabeln"
+- assertVisible: "Alle"
+- assertVisible: "Bekannt"
+- assertVisible: "Listen"
+
+- tapOn: "Schreiben"
+- assertVisible: "Schreiben (Tianzige)"
+- assertVisible: "Vorlage"
+- tapOn: "Vorlage"
+- tapOn: "Vorlage"
+
+- tapOn: "Testen"
+- assertVisible: "Alle Bekannten"
+
+- tapOn: "Sprechen"
+- assertVisible: "Aussprache-Training (Sprechen)"
+- assertVisible: "Wort-Modus"
+- assertVisible: "Satz-Modus"

@@ -1,0 +1,46 @@
+appId: com.example.hanzihoeren
+---
+- launchApp:
+    clearState: true
+    permissions:
+      RECORD_AUDIO: allow
+- tapOn: "Vokabeln"
+- assertVisible: "Alle"
+
+# Create a temporary list
+- tapOn: "Neue Liste erstellen"
+- inputText: "MaestroListe"
+- tapOn: "Erstellen"
+- assertVisible: "MaestroListe"
+
+# Assign first word from 'Alle' using '+'
+- tapOn: "Alle"
+- tapOn:
+    text: "In Listen verwalten"
+    index: 0
+- tapOn: "MaestroListe"
+- back
+
+# Verify list statistics and Bekannt/Unbekannt toggle
+- tapOn: "Listen"
+- assertVisible: "MaestroListe"
+- assertVisible: "Statistik: 1 / 1 bekannt (100%)"
+- tapOn:
+    text: "Bekannt"
+    index: 1
+- assertVisible: "Statistik: 0 / 1 bekannt (0%)"
+- tapOn: "Unbekannt"
+- assertVisible: "Statistik: 1 / 1 bekannt (100%)"
+
+# Start Test with 1 known word available
+- tapOn: "Testen"
+- assertVisible: "Fragen: 1 / 1"
+- assertVisible: "Testen (1 / 1)"
+
+# Clean up list via delete confirmation dialog
+- tapOn: "Vokabeln"
+- tapOn: "Listen"
+- tapOn: "MaestroListe"
+- tapOn: "Löschen"
+- assertVisible: "Liste löschen?"
+- tapOn: "Löschen"

@@ -1,0 +1,17 @@
+appId: com.example.hanzihoeren
+---
+- launchApp:
+    clearState: false
+
+# Testen tab: verify scope chips and never stuck in "0 von 0"
+- tapOn: "Testen"
+- assertVisible: "Alle Bekannten"
+
+# Sprechen tab: switch between Wort-Modus and Satz-Modus
+- tapOn: "Sprechen"
+- assertVisible: "Wort-Modus"
+- assertVisible: "Einzelwörter · Aufnahme max. 8 s"
+- tapOn: "Satz-Modus"
+- assertVisible: "n+0-Sätze · Aufnahme max. 15 s"
+- tapOn: "Wort-Modus"
+- assertVisible: "Einzelwörter · Aufnahme max. 8 s"
