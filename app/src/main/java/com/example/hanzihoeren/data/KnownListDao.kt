@@ -6,6 +6,11 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * Data access for user-defined vocabulary lists and their many-to-many word memberships.
+ * Provides exact aggregate counters ([observeCountForList], [observeKnownCountForList]) that
+ * are unaffected by search queries or UI pagination limits.
+ */
 @Dao
 interface KnownListDao {
     @Query("SELECT * FROM known_lists ORDER BY createdAt DESC")

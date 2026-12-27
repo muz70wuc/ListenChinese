@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+/** Data access for per-target pronunciation attempt counts and score sums. */
 @Dao
 interface PronunciationStatDao {
     @Query("SELECT * FROM pronunciation_stats WHERE targetText = :target")

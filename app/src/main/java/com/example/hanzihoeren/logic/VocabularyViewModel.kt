@@ -5,10 +5,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.hanzihoeren.data.*
+import com.example.hanzihoeren.logic.audio.TtsManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
+/**
+ * Coordinates the `Alle | Bekannt | Listen` vocabulary browser, live search (capped at 150 rows),
+ * exact list progress counters ([activeListKnownCount] / [activeListTotalCount]), list CRUD, and
+ * word-level TTS playback.
+ */
 class VocabularyViewModel(
     private val repository: PracticeRepository,
     private val db: AppDatabase,

@@ -1,5 +1,9 @@
-package com.example.hanzihoeren.logic
+package com.example.hanzihoeren.logic.analysis
 
+/**
+ * Text similarity scorer comparing recognized Chinese text against a target word or sentence.
+ * Strips punctuation, symbols, and whitespace before computing normalized Levenshtein similarity.
+ */
 object ToneSandhiNormalizer {
     private val NON_CONTENT_REGEX = Regex("[\\p{P}\\p{S}\\s]+")
 

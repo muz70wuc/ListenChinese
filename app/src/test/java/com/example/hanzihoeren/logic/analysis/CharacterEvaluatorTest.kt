@@ -1,4 +1,4 @@
-package com.example.hanzihoeren.logic
+package com.example.hanzihoeren.logic.analysis
 
 import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals

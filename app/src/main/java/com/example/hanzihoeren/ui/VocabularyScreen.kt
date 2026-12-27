@@ -25,6 +25,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.hanzihoeren.data.*
 import com.example.hanzihoeren.logic.VocabularyViewModel
 
+/**
+ * Vocabulary management screen with `Alle | Bekannt | Listen` tabs, live search, `+` quick
+ * list assignment, and exact per-list progress bars powered by database aggregate counts.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VocabularyScreen(
@@ -144,6 +148,7 @@ fun VocabularyScreen(
                         Spacer(Modifier.height(8.dp))
 
                         if (activeList != null) {
+                            // Use exact Room COUNT(*) flows instead of `words`, which is capped at 150 rows and filtered by search.
                             val knownWordsInList = activeListKnownCount
                             val totalWordsInList = activeListTotalCount
                             val knownRatio = if (totalWordsInList > 0) {

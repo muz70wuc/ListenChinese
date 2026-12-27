@@ -3,6 +3,7 @@ package com.example.hanzihoeren.logic
 import com.example.hanzihoeren.data.PracticeMode
 import com.example.hanzihoeren.data.WordStatus
 
+/** Word token shown after revealing a sentence in [PracticeUiState.Revealed]. */
 data class WordChip(
     val id: Long,
     val hanzi: String,
@@ -13,6 +14,7 @@ data class WordChip(
     val isTarget: Boolean
 )
 
+/** State machine for the blind-listening practice flow (`Loading` / `Empty` / `Blind` / `Revealed`). */
 sealed interface PracticeUiState {
     val mode: PracticeMode
     val speechRate: Float

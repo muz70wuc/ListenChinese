@@ -26,10 +26,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.hanzihoeren.data.*
 import com.example.hanzihoeren.logic.PracticeUiState
 import com.example.hanzihoeren.logic.PracticeViewModel
-import com.example.hanzihoeren.logic.TtsManager
+import com.example.hanzihoeren.logic.audio.TtsManager
 import com.example.hanzihoeren.logic.WordChip
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * Main listening practice screen supporting `n+0` / `n+1` mode selection, optional list filtering,
+ * blind audio playback with adjustable speed, and per-word self-evaluation after reveal.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PracticeScreen(

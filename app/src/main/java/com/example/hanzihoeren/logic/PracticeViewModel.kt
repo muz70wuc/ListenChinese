@@ -5,11 +5,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.hanzihoeren.data.*
+import com.example.hanzihoeren.logic.audio.TtsManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
+/**
+ * Drives the listening practice screen (`n+0` intensive vs. `n+1` comprehensible input).
+ * Fetches the top [TOP_N] ranked candidate sentences from [PracticeRepository], plays audio
+ * blindly via [TtsManager], and records per-word comprehension results upon advancing.
+ */
 class PracticeViewModel(
     private val repository: PracticeRepository,
     private val tts: TtsManager,

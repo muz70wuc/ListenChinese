@@ -1,4 +1,4 @@
-package com.example.hanzihoeren
+package com.example.hanzihoeren.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue

@@ -29,8 +29,12 @@ import com.example.hanzihoeren.data.CharacterStatEntity
 import com.example.hanzihoeren.data.KnownListEntity
 import com.example.hanzihoeren.logic.CharacterPracticeItem
 import com.example.hanzihoeren.logic.CharacterPracticeViewModel
-import com.example.hanzihoeren.logic.Stroke
+import com.example.hanzihoeren.logic.analysis.Stroke
 
+/**
+ * Stateful entry point for the Tianzige handwriting trainer. Connects [CharacterPracticeViewModel]
+ * state flows to the stateless [CharacterPracticeContent] canvas UI.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CharacterPracticeScreen(
@@ -78,6 +82,7 @@ fun CharacterPracticeContent(
     var currentStroke by remember { mutableStateOf(listOf<Offset>()) }
     var strokes by remember { mutableStateOf(listOf<Stroke>()) }
 
+    // Include selectedListId so strokes also clear when switching lists while already on index 0.
     LaunchedEffect(currentIndex, selectedListId) {
         currentStroke = emptyList()
         strokes = emptyList()

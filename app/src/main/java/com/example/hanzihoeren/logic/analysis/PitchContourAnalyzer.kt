@@ -1,9 +1,13 @@
-package com.example.hanzihoeren.logic
+package com.example.hanzihoeren.logic.analysis
 
 import java.io.File
 import java.io.FileInputStream
 import kotlin.math.sqrt
 
+/**
+ * Experimental audio-energy heuristic for a recorded 16-bit PCM WAV file.
+ * Evaluates peak amplitude and RMS energy buckets (0..85) rather than true F0 pitch tracking.
+ */
 object PitchContourAnalyzer {
     fun analyze(wavFile: File?): Int {
         if (wavFile == null || !wavFile.exists() || wavFile.length() <= 44) return 0

@@ -1,4 +1,4 @@
-package com.example.hanzihoeren
+package com.example.hanzihoeren.ui
 
 import android.Manifest
 import android.os.Build
@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.hanzihoeren.MainActivity
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test

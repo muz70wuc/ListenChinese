@@ -1,9 +1,14 @@
-package com.example.hanzihoeren.logic
+package com.example.hanzihoeren.logic.analysis
 
 import androidx.compose.ui.geometry.Offset
 
+/** A single continuous drag gesture captured from the Tianzige drawing canvas. */
 data class Stroke(val points: List<Offset>)
 
+/**
+ * Lightweight handwriting heuristic scoring drawn strokes by bounding-box aspect ratio (40 %)
+ * and stroke count (60 %). Does not yet match stroke geometry against [targetCharacter].
+ */
 object CharacterEvaluator {
     fun evaluate(strokes: List<Stroke>, targetCharacter: String): Int {
         if (strokes.isEmpty()) return 0

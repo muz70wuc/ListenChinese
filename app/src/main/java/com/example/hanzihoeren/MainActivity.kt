@@ -47,6 +47,11 @@ import com.example.hanzihoeren.ui.SpeechPracticeScreen
 import com.example.hanzihoeren.ui.TestPracticeScreen
 import com.example.hanzihoeren.ui.VocabularyScreen
 
+/**
+ * Single-activity Compose host for ListenChinese. Owns the five feature ViewModels and renders
+ * a persistent Material 3 bottom navigation bar across `Üben`, `Vokabeln`, `Schreiben`,
+ * `Testen`, and `Sprechen`.
+ */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

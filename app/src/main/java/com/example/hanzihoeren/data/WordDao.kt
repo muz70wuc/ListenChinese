@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+/** Data access for dictionary entries, search views (capped at 150 rows), and word learning stats. */
 @Dao
 interface WordDao {
     @Query("SELECT * FROM words WHERE id = :wordId")

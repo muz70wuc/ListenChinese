@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+/** Data access for per-character handwriting attempt statistics. */
 @Dao
 interface CharacterStatDao {
     @Query("SELECT * FROM character_stats WHERE character = :character")

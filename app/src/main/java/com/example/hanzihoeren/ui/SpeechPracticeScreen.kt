@@ -31,6 +31,10 @@ import com.example.hanzihoeren.logic.SpeechPracticeItem
 import com.example.hanzihoeren.logic.SpeechPracticeViewModel
 import java.io.File
 
+/**
+ * Stateful pronunciation training screen (WIP). Requests `RECORD_AUDIO` permission lazily and
+ * delegates rendering to the stateless [SpeechPracticeContent] composable.
+ */
 @Composable
 fun SpeechPracticeScreen(
     viewModel: SpeechPracticeViewModel

@@ -1,4 +1,4 @@
-package com.example.hanzihoeren.logic
+package com.example.hanzihoeren.logic.audio
 
 import android.content.Context
 import android.speech.tts.TextToSpeech
@@ -8,6 +8,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 
+/**
+ * Wraps Android [TextToSpeech] for Simplified Chinese (`zh-CN`) playback.
+ * Buffers at most one pending utterance while the engine is still initializing so early
+ * auto-play calls from ViewModels are not dropped.
+ */
 class TtsManager(context: Context) {
 
     sealed interface Status {

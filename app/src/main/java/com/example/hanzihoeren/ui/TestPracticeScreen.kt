@@ -25,6 +25,10 @@ import com.example.hanzihoeren.logic.TestPracticeViewModel
 import com.example.hanzihoeren.logic.TestQuestion
 import kotlin.math.roundToInt
 
+/**
+ * Stateful quiz screen connecting [TestPracticeViewModel] to the stateless [TestPracticeContent].
+ * Supports `1..N` weakness-weighted question counts across all known words or a selected list.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TestPracticeScreen(
@@ -198,6 +202,7 @@ fun TestPracticeContent(
                         if (effectiveMax > 1) {
                             Slider(
                                 value = effectiveCount.toFloat(),
+                                // Defer DB reload until drag ends to avoid querying Room on every slider tick.
                                 onValueChange = { onSetQuestionCount(it.roundToInt().coerceIn(1, effectiveMax), false) },
                                 onValueChangeFinished = onReloadTest,
                                 valueRange = 1f..effectiveMax.toFloat(),

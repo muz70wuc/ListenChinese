@@ -31,21 +31,30 @@ data class RankedSentence(
     val targetWord: WordEntity?
 )
 
+/**
+ * Pure ranking heuristics used for both listening sentence selection and `1..N` quiz weighting.
+ */
 object Ranking {
     val FLEXIBLE_POS = setOf("NOUN", "VERB", "ADJ", "ADV")
     const val INFLEXIBLE_POS_FACTOR = 0.2
 
+    /** Error-weighted difficulty score with Laplace smoothing so unseen words stay balanced. */
     fun weakness(w: WordEntity): Double {
         val seen = w.seenCount
         return ((w.wrongCount + 1.0) / (seen + 2.0)) * (1.0 + 1.0 / ln(seen + 2.0))
     }
 
+    /** Prioritizes frequent content words (noun/verb/adj/adv) as `n+1` target vocabulary. */
     fun n1Factor(w: WordEntity): Double {
         val pos = if (w.posTag.uppercase() in FLEXIBLE_POS) 1.0 else INFLEXIBLE_POS_FACTOR
         return pos * 1000.0 / (1000.0 + w.frequencyRank)
     }
 }
 
+/**
+ * Coordinates transactional Room reads/writes across words, sentences, and custom lists.
+ * Keeps `sentences.unknownCount` in sync whenever a word transitions into or out of `UNKNOWN`.
+ */
 class PracticeRepository(
     private val db: AppDatabase,
     private val config: RankingConfig = RankingConfig(),

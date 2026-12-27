@@ -5,10 +5,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.hanzihoeren.data.*
+import com.example.hanzihoeren.logic.analysis.CharacterEvaluator
+import com.example.hanzihoeren.logic.analysis.Stroke
+import com.example.hanzihoeren.logic.audio.TtsManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
+/** UI projection pairing a single unique Hanzi character with its source word metadata and stats. */
 data class CharacterPracticeItem(
     val character: String,
     val pinyin: String,
@@ -16,6 +20,11 @@ data class CharacterPracticeItem(
     val stat: CharacterStatEntity?
 )
 
+/**
+ * Manages Tianzige character-writing practice over known words or a selected list.
+ * Keeps character ordering stable during a session so updating [characterStats] does not
+ * jump the active index.
+ */
 class CharacterPracticeViewModel(
     repository: PracticeRepository,
     db: AppDatabase,

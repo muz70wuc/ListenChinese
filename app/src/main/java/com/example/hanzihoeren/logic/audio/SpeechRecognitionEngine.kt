@@ -1,4 +1,4 @@
-package com.example.hanzihoeren.logic
+package com.example.hanzihoeren.logic.audio
 
 import android.content.Context
 import android.content.Intent
@@ -12,6 +12,11 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.coroutines.resume
 
+/**
+ * Bridges Android's callback-based [SpeechRecognizer] (`zh-CN`, offline preferred) to a
+ * suspending call on the main dispatcher. Always destroys the recognizer instance on result,
+ * error, or start failure.
+ */
 object SpeechRecognitionEngine {
     suspend fun recognize(context: Context): String? = withContext(Dispatchers.Main) {
         try {

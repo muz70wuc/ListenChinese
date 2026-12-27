@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 
+/** Data access mapping a target word/sentence to an optional user-imported reference WAV path. */
 @Dao
 interface CustomReferenceDao {
     @Query("SELECT audioPath FROM custom_reference_audio WHERE targetText = :target")

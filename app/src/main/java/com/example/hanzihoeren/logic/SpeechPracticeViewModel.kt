@@ -7,6 +7,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.hanzihoeren.data.*
+import com.example.hanzihoeren.logic.analysis.PitchContourAnalyzer
+import com.example.hanzihoeren.logic.analysis.ToneSandhiNormalizer
+import com.example.hanzihoeren.logic.audio.AudioRecorderManager
+import com.example.hanzihoeren.logic.audio.SpeechRecognitionEngine
+import com.example.hanzihoeren.logic.audio.TtsManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
@@ -16,6 +21,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 
+/** Unified target item for either word pronunciation mode or `n+0` sentence mode. */
 data class SpeechPracticeItem(
     val id: Long,
     val text: String,
@@ -24,6 +30,11 @@ data class SpeechPracticeItem(
     val isSentence: Boolean
 )
 
+/**
+ * Coordinates the experimental pronunciation trainer (WIP) with separate word (max. 8 s) and
+ * `n+0` sentence (max. 15 s) modes. Ensures [AudioRecorderManager] releases the microphone before
+ * invoking [SpeechRecognitionEngine] and releases custom reference [MediaPlayer] instances cleanly.
+ */
 class SpeechPracticeViewModel(
     private val repository: PracticeRepository,
     db: AppDatabase,
@@ -180,6 +191,7 @@ class SpeechPracticeViewModel(
 
     fun evaluate(targetText: String, isSentence: Boolean = !_practiceModeWord.value) {
         _isRecording.value = false
+        // Always stop AudioRecord before starting SpeechRecognizer so both never contend for the mic.
         val audioFile = recorderManager.stopRecording()
         if (audioFile == null || !audioFile.exists() || audioFile.length() <= 44) {
             _errorMessage.value = "Bitte zuerst eine Aufnahme starten und aufnehmen!"

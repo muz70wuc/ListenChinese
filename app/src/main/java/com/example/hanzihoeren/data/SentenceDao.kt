@@ -4,6 +4,10 @@ import androidx.room.Dao
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * Data access for Tatoeba sentences and their `unknownCount` cache.
+ * Candidate queries rank by smoothed word error rate plus optional `n+1` target bonus.
+ */
 @Dao
 interface SentenceDao {
     @Query(

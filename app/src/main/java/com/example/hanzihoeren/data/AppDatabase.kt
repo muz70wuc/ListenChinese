@@ -8,6 +8,11 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
+/**
+ * Local offline-first Room database (version 6, seeded from `assets/seed.db` v1).
+ * Migrations `1→2` through `5→6` preserve user data without destructive fallbacks;
+ * `app/schemas/com.example.hanzihoeren.data.AppDatabase/` holds the exported schema snapshots.
+ */
 @Database(
     entities = [
         WordEntity::class,

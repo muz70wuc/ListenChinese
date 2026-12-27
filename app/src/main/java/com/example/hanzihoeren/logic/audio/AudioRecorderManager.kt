@@ -1,4 +1,4 @@
-package com.example.hanzihoeren.logic
+package com.example.hanzihoeren.logic.audio
 
 import android.content.Context
 import android.media.AudioAttributes
@@ -15,6 +15,12 @@ import java.io.FileOutputStream
 import java.io.IOException
 import kotlin.math.sqrt
 
+/**
+ * Records 16 kHz mono 16-bit PCM audio with simple RMS voice activity detection (VAD),
+ * writes a RIFF/WAV file into the app cache, and manages playback of the latest recording.
+ * All [AudioRecord] transitions are serialized via [recorderLock] so auto-stop and manual
+ * stop cannot leak or double-release the microphone handle.
+ */
 class AudioRecorderManager(private val context: Context) {
     private val recorderLock = Any()
 

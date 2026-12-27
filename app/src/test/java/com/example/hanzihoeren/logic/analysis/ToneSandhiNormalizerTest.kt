@@ -1,4 +1,4 @@
-package com.example.hanzihoeren.logic
+package com.example.hanzihoeren.logic.analysis
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
