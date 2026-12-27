@@ -78,7 +78,7 @@ fun CharacterPracticeContent(
     var currentStroke by remember { mutableStateOf(listOf<Offset>()) }
     var strokes by remember { mutableStateOf(listOf<Stroke>()) }
 
-    LaunchedEffect(currentIndex) {
+    LaunchedEffect(currentIndex, selectedListId) {
         currentStroke = emptyList()
         strokes = emptyList()
     }

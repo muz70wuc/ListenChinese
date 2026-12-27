@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,8 +29,8 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -58,7 +59,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             HanziTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
-                    var currentTab by remember { mutableStateOf(0) }
+                    var currentTab by rememberSaveable { mutableIntStateOf(0) }
                     val practiceVm: PracticeViewModel = viewModel(
                         factory = PracticeViewModel.factory(applicationContext)
                     )
@@ -103,7 +104,7 @@ class MainActivity : ComponentActivity() {
                                     onClick = { currentTab = 3 }
                                 )
                                 NavigationBarItem(
-                                    icon = { Icon(Icons.Default.PlayArrow, contentDescription = "Sprechen") },
+                                    icon = { Icon(Icons.Default.Person, contentDescription = "Sprechen") },
                                     label = { Text("Sprechen") },
                                     selected = currentTab == 4,
                                     onClick = { currentTab = 4 }

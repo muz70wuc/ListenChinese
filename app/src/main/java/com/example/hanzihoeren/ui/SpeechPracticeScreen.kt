@@ -25,9 +25,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.hanzihoeren.data.KnownListEntity
+import com.example.hanzihoeren.data.PronunciationStatEntity
+import com.example.hanzihoeren.logic.SpeechPracticeItem
 import com.example.hanzihoeren.logic.SpeechPracticeViewModel
+import java.io.File
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpeechPracticeScreen(
     viewModel: SpeechPracticeViewModel
@@ -62,6 +65,62 @@ fun SpeechPracticeScreen(
         }
     }
 
+    val wavFile = remember { File(context.cacheDir, "speech_recording.wav") }
+
+    SpeechPracticeContent(
+        lists = lists,
+        selectedListId = selectedListId,
+        practiceModeWord = practiceModeWord,
+        practiceItems = practiceItems,
+        currentIndex = currentIndex,
+        isRecording = isRecording,
+        liveLevel = liveLevel,
+        errorMessage = errorMessage,
+        lastResult = lastResult,
+        pronunciationStats = pronunciationStats,
+        wavPath = wavFile.absolutePath,
+        wavSizeBytes = if (wavFile.exists()) wavFile.length() else null,
+        onSelectList = viewModel::setSelectedList,
+        onSelectMode = viewModel::setPracticeMode,
+        onToggleRecording = {
+            if (hasPermission) {
+                if (isRecording) viewModel.stopRecording() else viewModel.startRecording()
+            } else {
+                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        },
+        onPlayRecording = viewModel::playRecording,
+        onEvaluate = { item -> viewModel.evaluate(item.text, item.isSentence) },
+        onPlayReference = { item -> viewModel.playReference(item.text) },
+        onNextItem = { viewModel.nextItem(practiceItems.size) },
+        onClearError = viewModel::clearError
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SpeechPracticeContent(
+    lists: List<KnownListEntity>,
+    selectedListId: Long?,
+    practiceModeWord: Boolean,
+    practiceItems: List<SpeechPracticeItem>,
+    currentIndex: Int,
+    isRecording: Boolean,
+    liveLevel: Float,
+    errorMessage: String?,
+    lastResult: SpeechPracticeViewModel.SpeechResult?,
+    pronunciationStats: List<PronunciationStatEntity>,
+    wavPath: String = "",
+    wavSizeBytes: Long? = null,
+    onSelectList: (Long?) -> Unit,
+    onSelectMode: (Boolean) -> Unit,
+    onToggleRecording: () -> Unit,
+    onPlayRecording: () -> Unit,
+    onEvaluate: (SpeechPracticeItem) -> Unit,
+    onPlayReference: (SpeechPracticeItem) -> Unit,
+    onNextItem: () -> Unit,
+    onClearError: () -> Unit
+) {
     val currentItem = practiceItems.getOrNull(currentIndex)
     val stat = pronunciationStats.firstOrNull { it.targetText == currentItem?.text }
 
@@ -88,17 +147,7 @@ fun SpeechPracticeScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
-                                onClick = {
-                                    if (hasPermission) {
-                                        if (isRecording) {
-                                            viewModel.stopRecording()
-                                        } else {
-                                            viewModel.startRecording()
-                                        }
-                                    } else {
-                                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    }
-                                },
+                                onClick = onToggleRecording,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                                 ),
@@ -111,7 +160,7 @@ fun SpeechPracticeScreen(
                             }
 
                             OutlinedButton(
-                                onClick = { viewModel.playRecording() },
+                                onClick = onPlayRecording,
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
                             ) {
@@ -126,7 +175,7 @@ fun SpeechPracticeScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
-                                onClick = { viewModel.evaluate(currentItem.text) },
+                                onClick = { onEvaluate(currentItem) },
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
@@ -137,7 +186,7 @@ fun SpeechPracticeScreen(
                             }
 
                             OutlinedButton(
-                                onClick = { viewModel.playReference(currentItem.text) },
+                                onClick = { onPlayReference(currentItem) },
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
                             ) {
@@ -147,7 +196,7 @@ fun SpeechPracticeScreen(
                             }
 
                             Button(
-                                onClick = { viewModel.nextItem(practiceItems.size) },
+                                onClick = onNextItem,
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
                             ) {
@@ -176,14 +225,14 @@ fun SpeechPracticeScreen(
                 item {
                     FilterChip(
                         selected = selectedListId == null,
-                        onClick = { viewModel.setSelectedList(null) },
+                        onClick = { onSelectList(null) },
                         label = { Text("Alle Bekannten") }
                     )
                 }
                 items(lists, key = { it.id }) { list ->
                     FilterChip(
                         selected = selectedListId == list.id,
-                        onClick = { viewModel.setSelectedList(list.id) },
+                        onClick = { onSelectList(list.id) },
                         label = { Text(list.name) }
                     )
                 }
@@ -196,15 +245,24 @@ fun SpeechPracticeScreen(
             ) {
                 FilterChip(
                     selected = practiceModeWord,
-                    onClick = { viewModel.setPracticeMode(true) },
+                    onClick = { onSelectMode(true) },
                     label = { Text("Wort-Modus") }
                 )
                 FilterChip(
                     selected = !practiceModeWord,
-                    onClick = { viewModel.setPracticeMode(false) },
+                    onClick = { onSelectMode(false) },
                     label = { Text("Satz-Modus") }
                 )
             }
+            Text(
+                text = if (practiceModeWord) "Einzelwörter · Aufnahme max. 8 s"
+                else "n+0-Sätze · Aufnahme max. 15 s",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp)
+            )
             Spacer(Modifier.height(16.dp))
 
             if (errorMessage != null) {
@@ -220,13 +278,13 @@ fun SpeechPracticeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = errorMessage!!,
+                            text = errorMessage,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(onClick = { viewModel.clearError() }) {
-                            Icon(Icons.Default.Clear, contentDescription = null)
+                        IconButton(onClick = onClearError) {
+                            Icon(Icons.Default.Clear, contentDescription = "Fehler schließen")
                         }
                     }
                 }
@@ -241,7 +299,11 @@ fun SpeechPracticeScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Keine Vokabeln für das Aussprache-Training gefunden.\nMarkiere Wörter als „Bekannt“.",
+                        text = if (practiceModeWord) {
+                            "Keine Vokabeln für das Aussprache-Training gefunden.\nMarkiere Wörter als „Bekannt“."
+                        } else {
+                            "Keine n+0-Sätze für das Aussprache-Training gefunden.\nÜbe zuerst weitere Wörter oder wähle eine andere Liste."
+                        },
                         style = MaterialTheme.typography.bodyLarge,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -259,14 +321,15 @@ fun SpeechPracticeScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "Eintrag ${currentIndex + 1} von ${practiceItems.size}",
+                            text = "${if (currentItem.isSentence) "Satz" else "Wort"} ${currentIndex + 1} von ${practiceItems.size}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(Modifier.height(12.dp))
                         Text(
                             text = currentItem.text,
-                            fontSize = 42.sp,
+                            fontSize = if (currentItem.isSentence) 28.sp else 42.sp,
+                            lineHeight = if (currentItem.isSentence) 38.sp else 50.sp,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
                         )
@@ -274,12 +337,13 @@ fun SpeechPracticeScreen(
                         Text(
                             text = currentItem.pinyin,
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.secondary
+                            color = MaterialTheme.colorScheme.secondary,
+                            textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = currentItem.translation,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyMedium,
                             textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -307,7 +371,7 @@ fun SpeechPracticeScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "🎤 Aufnahme läuft... Sprich jetzt deutlich ins Mikrofon.",
+                                text = "Aufnahme läuft... Sprich jetzt deutlich ins Mikrofon.",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
@@ -325,10 +389,9 @@ fun SpeechPracticeScreen(
                 }
 
                 if (lastResult != null) {
-                    val res = lastResult!!
                     Card(
                         colors = CardDefaults.cardColors(
-                            containerColor = if (res.finalScore >= 60) MaterialTheme.colorScheme.primaryContainer
+                            containerColor = if (lastResult.finalScore >= 60) MaterialTheme.colorScheme.primaryContainer
                             else MaterialTheme.colorScheme.errorContainer
                         ),
                         modifier = Modifier.fillMaxWidth()
@@ -340,42 +403,44 @@ fun SpeechPracticeScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "Ergebnis: ${res.finalScore} % Gesamt-Score",
+                                text = "Ergebnis: ${lastResult.finalScore} % Gesamt-Score",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "Erkannt: \"${res.recognizedText}\"",
+                                text = "Erkannt: \"${lastResult.recognizedText}\"",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "Text/Silben-Übereinstimmung: ${res.textScore}% · Tonhöhe/Rhythmus: ${res.pitchScore}%",
-                                style = MaterialTheme.typography.bodySmall
+                                text = "Text-Ähnlichkeit: ${lastResult.textScore}% · Lautstärke/Energie (experimentell): ${lastResult.pitchScore}%",
+                                style = MaterialTheme.typography.bodySmall,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
                 }
 
                 Spacer(Modifier.height(16.dp))
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            text = "Diagnose: WAV-Datei im Cache",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        val wavFile = java.io.File(context.cacheDir, "speech_recording.wav")
-                        Text(
-                            text = "Pfad: ${wavFile.absolutePath}\nGröße: ${if (wavFile.exists()) "${wavFile.length()} Bytes" else "Nicht vorhanden"}",
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                if (wavPath.isNotEmpty()) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                text = "Diagnose: WAV-Datei im Cache",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Pfad: $wavPath\nGröße: ${if (wavSizeBytes != null) "$wavSizeBytes Bytes" else "Nicht vorhanden"}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                     }
                 }
             }

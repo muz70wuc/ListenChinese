@@ -35,6 +35,20 @@ class VocabularyViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     @OptIn(ExperimentalCoroutinesApi::class)
+    val activeListTotalCount: StateFlow<Int> = _selectedListId
+        .flatMapLatest { id ->
+            if (id == null) flowOf(0) else db.knownListDao().observeCountForList(id)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val activeListKnownCount: StateFlow<Int> = _selectedListId
+        .flatMapLatest { id ->
+            if (id == null) flowOf(0) else db.knownListDao().observeKnownCountForList(id)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     val words: StateFlow<List<WordEntity>> = combine(_searchQuery, _selectedTab, _selectedListId) { query, tab, listId ->
         Triple(query, tab, listId)
     }.flatMapLatest { (query, tab, listId) ->

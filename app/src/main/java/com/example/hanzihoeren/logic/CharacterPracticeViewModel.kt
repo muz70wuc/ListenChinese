@@ -44,31 +44,41 @@ class CharacterPracticeViewModel(
     val characterStats: StateFlow<List<CharacterStatEntity>> = characterStatDao.observeAllStats()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val practiceItems: StateFlow<List<CharacterPracticeItem>> = combine(words, characterStats) { wordList, statsList ->
-        val statMap = statsList.associateBy { it.character }
-        val chars = mutableSetOf<String>()
-        val itemList = mutableListOf<CharacterPracticeItem>()
+    val orderedCharacters: StateFlow<List<CharacterPracticeItem>> = words
+        .map { wordList ->
+            val statMap = characterStats.value.associateBy { it.character }
+            val chars = mutableSetOf<String>()
+            val itemList = mutableListOf<CharacterPracticeItem>()
 
-        for (w in wordList) {
-            for (ch in w.hanzi.toCharArray()) {
-                if (ch.toString() in "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ,.?!;:'\"()[]{}<>/\\|-_+=*&^%$#@!~`~¡¢£¤¥¦§¨©ª«¬®¯°±²³´µ¶·¸¹º»¼½¾¿×÷\n\r\t ") continue
-                if (chars.add(ch.toString())) {
-                    itemList.add(
-                        CharacterPracticeItem(
-                            character = ch.toString(),
-                            pinyin = w.pinyin,
-                            translation = w.translation,
-                            stat = statMap[ch.toString()]
+            for (w in wordList) {
+                for (ch in w.hanzi.toCharArray()) {
+                    if (ch.toString() in "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ,.?!;:'\"()[]{}<>/\\|-_+=*&^%$#@!~`~¡¢£¤¥¦§¨©ª«¬®¯°±²³´µ¶·¸¹º»¼½¾¿×÷\n\r\t ") continue
+                    if (chars.add(ch.toString())) {
+                        itemList.add(
+                            CharacterPracticeItem(
+                                character = ch.toString(),
+                                pinyin = w.pinyin,
+                                translation = w.translation,
+                                stat = statMap[ch.toString()]
+                            )
                         )
-                    )
+                    }
                 }
             }
+            itemList.sortedWith(
+                compareBy(
+                    { it.stat?.let { st -> if (st.attempts == 0) 0 else 1 } ?: 0 },
+                    { it.stat?.avgScore ?: 0 },
+                    { it.stat?.attempts ?: 0 }
+                )
+            )
         }
-        itemList.sortedWith(compareBy(
-            { it.stat?.let { st -> if (st.attempts == 0) 0 else 1 } ?: 0 },
-            { it.stat?.avgScore ?: 0 },
-            { it.stat?.attempts ?: 0 }
-        ))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Update live stats without re-sorting mid-practice so the current character doesn't jump.
+    val practiceItems: StateFlow<List<CharacterPracticeItem>> = combine(orderedCharacters, characterStats) { items, statsList ->
+        val statMap = statsList.associateBy { it.character }
+        items.map { item -> item.copy(stat = statMap[item.character]) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _currentIndex = MutableStateFlow(0)

@@ -1,6 +1,7 @@
 package com.example.hanzihoeren.logic
 
 import android.content.Context
+import android.media.MediaPlayer
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -13,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 
 data class SpeechPracticeItem(
     val id: Long,
@@ -31,11 +33,14 @@ class SpeechPracticeViewModel(
 
     private val pronunciationStatDao = db.pronunciationStatDao()
     private val customReferenceDao = db.customReferenceDao()
+    private var referenceMediaPlayer: MediaPlayer? = null
+
     val recorderManager = AudioRecorderManager(context).apply {
         onAutoStop = {
+            _isRecording.value = false
             val item = practiceItems.value.getOrNull(_currentIndex.value)
             if (item != null) {
-                evaluate(item.text)
+                evaluate(item.text, item.isSentence)
             }
         }
     }
@@ -62,14 +67,16 @@ class SpeechPracticeViewModel(
     val pronunciationStats: StateFlow<List<PronunciationStatEntity>> = pronunciationStatDao.observeAllStats()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // Sort only when list/mode/words change (not on every pronunciationStat update)
+    // so the currently practiced item never jumps out from under the user's finger.
     @OptIn(ExperimentalCoroutinesApi::class)
-    val practiceItems: StateFlow<List<SpeechPracticeItem>> = combine(_selectedListId, _practiceModeWord, words, pronunciationStats) { listId, isWord, wordList, statsList ->
-        val statMap = statsList.associateBy { it.targetText }
-        val items = mutableListOf<SpeechPracticeItem>()
-
-        if (isWord) {
-            for (w in wordList) {
-                items.add(
+    val practiceItems: StateFlow<List<SpeechPracticeItem>> = combine(_selectedListId, _practiceModeWord, words) { listId, isWord, wordList ->
+        Triple(listId, isWord, wordList)
+    }.flatMapLatest { (listId, isWord, wordList) ->
+        flow {
+            val statMap = pronunciationStats.value.associateBy { it.targetText }
+            val items = if (isWord) {
+                wordList.map { w ->
                     SpeechPracticeItem(
                         id = w.id,
                         text = w.hanzi,
@@ -77,12 +84,9 @@ class SpeechPracticeViewModel(
                         translation = w.translation,
                         isSentence = false
                     )
-                )
-            }
-        } else {
-            val sentencePool = repository.nextSentences(PracticeMode.N_PLUS_0, 50, listId)
-            for (s in sentencePool) {
-                items.add(
+                }
+            } else {
+                repository.nextSentences(PracticeMode.N_PLUS_0, 50, listId).map { s ->
                     SpeechPracticeItem(
                         id = s.sentence.id,
                         text = s.sentence.hanzi,
@@ -90,14 +94,18 @@ class SpeechPracticeViewModel(
                         translation = s.sentence.translation,
                         isSentence = true
                     )
-                )
+                }
             }
+            emit(
+                items.sortedWith(
+                    compareBy(
+                        { statMap[it.text]?.let { stat -> if (stat.attempts == 0) 0 else 1 } ?: 0 },
+                        { statMap[it.text]?.avgScore ?: 0 },
+                        { statMap[it.text]?.attempts ?: 0 }
+                    )
+                )
+            )
         }
-        items.sortedWith(compareBy(
-            { statMap[it.text]?.let { stat -> if (stat.attempts == 0) 0 else 1 } ?: 0 },
-            { statMap[it.text]?.avgScore ?: 0 },
-            { statMap[it.text]?.attempts ?: 0 }
-        ))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _currentIndex = MutableStateFlow(0)
@@ -116,10 +124,13 @@ class SpeechPracticeViewModel(
         val recognizedText: String,
         val textScore: Int,
         val pitchScore: Int,
-        val finalScore: Int
+        val finalScore: Int,
+        val isSentence: Boolean = false
     )
 
     fun setSelectedList(listId: Long?) {
+        if (_selectedListId.value == listId) return
+        stopAudioAndRecording()
         _selectedListId.value = listId
         _currentIndex.value = 0
         _lastResult.value = null
@@ -127,6 +138,8 @@ class SpeechPracticeViewModel(
     }
 
     fun setPracticeMode(isWord: Boolean) {
+        if (_practiceModeWord.value == isWord) return
+        stopAudioAndRecording()
         _practiceModeWord.value = isWord
         _currentIndex.value = 0
         _lastResult.value = null
@@ -134,9 +147,11 @@ class SpeechPracticeViewModel(
     }
 
     fun startRecording() {
+        stopReferencePlayback()
+        recorderManager.stopPlayback()
         _errorMessage.value = null
         _lastResult.value = null
-        val duration = if (_practiceModeWord.value) 8000L else 15000L
+        val duration = if (_practiceModeWord.value) MAX_WORD_RECORDING_MS else MAX_SENTENCE_RECORDING_MS
         val err = recorderManager.startRecording(duration)
         if (err != null) {
             _errorMessage.value = err
@@ -155,6 +170,7 @@ class SpeechPracticeViewModel(
     }
 
     fun playRecording() {
+        stopReferencePlayback()
         if (recorderManager.hasRecording) {
             recorderManager.playRecording()
         } else {
@@ -162,40 +178,44 @@ class SpeechPracticeViewModel(
         }
     }
 
-    fun evaluate(targetText: String) {
-        if (!recorderManager.hasRecording) {
+    fun evaluate(targetText: String, isSentence: Boolean = !_practiceModeWord.value) {
+        _isRecording.value = false
+        val audioFile = recorderManager.stopRecording()
+        if (audioFile == null || !audioFile.exists() || audioFile.length() <= 44) {
             _errorMessage.value = "Bitte zuerst eine Aufnahme starten und aufnehmen!"
             return
         }
         viewModelScope.launch(Dispatchers.Default) {
             runCatching {
                 val recognized = SpeechRecognitionEngine.recognize(context)
-                val audioFile = recorderManager.stopRecording()
-
-                val isWordMode = _practiceModeWord.value
-                val textScore = if (isWordMode) {
-                    ToneSandhiNormalizer.calculateSimilarity(targetText, recognized)
-                } else {
+                val textScore = if (isSentence) {
                     ToneSandhiNormalizer.calculateSentenceSimilarity(targetText, recognized)
+                } else {
+                    ToneSandhiNormalizer.calculateSimilarity(targetText, recognized)
                 }
                 val pitchScore = PitchContourAnalyzer.analyze(audioFile)
 
-                if (audioFile == null || !audioFile.exists() || audioFile.length() <= 44 || (textScore == 0 && pitchScore == 0)) {
+                if (textScore == 0 && pitchScore == 0) {
                     withContext(Dispatchers.Main) {
-                        _errorMessage.value = "Kein Ton oder keine Sprache erkannt (WAV: ${audioFile?.length() ?: 0} Bytes). Bitte lauter sprechen."
+                        _errorMessage.value = "Kein Ton oder keine Sprache erkannt (WAV: ${audioFile.length()} Bytes). Bitte lauter sprechen."
                     }
                     return@runCatching
                 }
 
                 val finalScore = ((textScore * 0.7 + pitchScore * 0.3)).toInt().coerceIn(0, 100)
 
-                val res = SpeechResult(recognized ?: "(Keine Offline-Erkennung)", textScore, pitchScore, finalScore)
+                val res = SpeechResult(
+                    recognizedText = recognized ?: "(Keine Offline-Erkennung)",
+                    textScore = textScore,
+                    pitchScore = pitchScore,
+                    finalScore = finalScore,
+                    isSentence = isSentence
+                )
                 _lastResult.value = res
 
                 val existing = pronunciationStatDao.getStat(targetText)
                 val attempts = (existing?.attempts ?: 0) + 1
-                val prevSum = existing?.totalScoreSum ?: 0
-                val totalScoreSum = prevSum + finalScore
+                val totalScoreSum = (existing?.totalScoreSum ?: 0) + finalScore
                 pronunciationStatDao.upsertStat(
                     PronunciationStatEntity(
                         targetText = targetText,
@@ -214,17 +234,30 @@ class SpeechPracticeViewModel(
     }
 
     fun playReference(targetText: String) {
+        recorderManager.stopPlayback()
+        stopReferencePlayback()
         viewModelScope.launch(Dispatchers.IO) {
             val customPath = customReferenceDao.getReferencePath(targetText)
             if (customPath != null && File(customPath).exists()) {
                 withContext(Dispatchers.Main) {
                     try {
-                        android.media.MediaPlayer().apply {
+                        referenceMediaPlayer = MediaPlayer().apply {
+                            setOnCompletionListener { player ->
+                                player.release()
+                                if (referenceMediaPlayer === player) referenceMediaPlayer = null
+                            }
+                            setOnErrorListener { player, _, _ ->
+                                player.release()
+                                if (referenceMediaPlayer === player) referenceMediaPlayer = null
+                                tts.speak(targetText)
+                                true
+                            }
                             setDataSource(customPath)
                             prepare()
                             start()
                         }
-                    } catch (e: Exception) {
+                    } catch (_: Exception) {
+                        stopReferencePlayback()
                         tts.speak(targetText)
                     }
                 }
@@ -239,12 +272,12 @@ class SpeechPracticeViewModel(
     fun setCustomReference(targetText: String, uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val destFile = File(context.filesDir, "ref_${targetText.hashCode()}.wav")
+                val destFile = File(context.filesDir, "ref_${stableHash(targetText)}.wav")
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     FileOutputStream(destFile).use { output ->
                         input.copyTo(output)
                     }
-                }
+                } ?: throw IllegalStateException("Referenzdatei konnte nicht geöffnet werden.")
                 customReferenceDao.upsertReference(
                     CustomReferenceEntity(targetText = targetText, audioPath = destFile.absolutePath)
                 )
@@ -258,12 +291,17 @@ class SpeechPracticeViewModel(
 
     fun resetCustomReference(targetText: String) {
         viewModelScope.launch(Dispatchers.IO) {
+            val existing = customReferenceDao.getReferencePath(targetText)
             customReferenceDao.deleteReference(targetText)
+            if (existing != null) {
+                runCatching { File(existing).delete() }
+            }
         }
     }
 
     fun nextItem(size: Int) {
         if (size <= 0) return
+        stopAudioAndRecording()
         _currentIndex.value = (_currentIndex.value + 1) % size
         _lastResult.value = null
         _errorMessage.value = null
@@ -273,13 +311,34 @@ class SpeechPracticeViewModel(
         _errorMessage.value = null
     }
 
+    private fun stopAudioAndRecording() {
+        _isRecording.value = false
+        recorderManager.stopRecording()
+        recorderManager.stopPlayback()
+        stopReferencePlayback()
+    }
+
+    private fun stopReferencePlayback() {
+        try { referenceMediaPlayer?.release() } catch (_: Exception) {}
+        referenceMediaPlayer = null
+    }
+
+    private fun stableHash(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return digest.take(8).joinToString("") { "%02x".format(it) }
+    }
+
     override fun onCleared() {
+        stopReferencePlayback()
         recorderManager.release()
         tts.shutdown()
         super.onCleared()
     }
 
     companion object {
+        const val MAX_WORD_RECORDING_MS = 8000L
+        const val MAX_SENTENCE_RECORDING_MS = 15000L
+
         fun factory(context: Context): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {

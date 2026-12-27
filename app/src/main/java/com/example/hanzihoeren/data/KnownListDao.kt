@@ -59,6 +59,25 @@ interface KnownListDao {
 
     @Query(
         """
+        SELECT COUNT(*)
+        FROM known_list_words AS klw
+        JOIN words AS w ON w.id = klw.wordId
+        WHERE klw.listId = :listId AND w.status = 'KNOWN'
+        """
+    )
+    fun observeKnownCountForList(listId: Long): Flow<Int>
+
+    @Query(
+        """
+        SELECT w.* FROM words AS w 
+        JOIN known_list_words AS klw ON klw.wordId = w.id 
+        WHERE klw.listId = :listId AND w.status = 'KNOWN'
+        """
+    )
+    suspend fun getKnownWordsForList(listId: Long): List<WordEntity>
+
+    @Query(
+        """
         SELECT w.* FROM words AS w 
         JOIN known_list_words AS klw ON klw.wordId = w.id 
         WHERE klw.listId = :listId 

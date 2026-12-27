@@ -7,18 +7,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.hanzihoeren.data.KnownListEntity
 import com.example.hanzihoeren.logic.TestPracticeViewModel
+import com.example.hanzihoeren.logic.TestQuestion
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -28,21 +33,70 @@ fun TestPracticeScreen(
     val lists by viewModel.lists.collectAsStateWithLifecycle()
     val selectedListId by viewModel.selectedListId.collectAsStateWithLifecycle()
     val targetQuestionCount by viewModel.targetQuestionCount.collectAsStateWithLifecycle()
+    val availableCount by viewModel.availableCount.collectAsStateWithLifecycle()
     val questions by viewModel.questions.collectAsStateWithLifecycle()
     val currentIndex by viewModel.currentIndex.collectAsStateWithLifecycle()
     val selectedAnswer by viewModel.selectedAnswer.collectAsStateWithLifecycle()
     val correctCount by viewModel.correctCount.collectAsStateWithLifecycle()
     val isCompleted by viewModel.isCompleted.collectAsStateWithLifecycle()
+    val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
 
+    TestPracticeContent(
+        lists = lists,
+        selectedListId = selectedListId,
+        targetQuestionCount = targetQuestionCount,
+        availableCount = availableCount,
+        questions = questions,
+        currentIndex = currentIndex,
+        selectedAnswer = selectedAnswer,
+        correctCount = correctCount,
+        isCompleted = isCompleted,
+        errorMessage = errorMessage,
+        onSelectList = viewModel::setSelectedList,
+        onSetQuestionCount = viewModel::setQuestionCount,
+        onReloadTest = viewModel::loadTest,
+        onSelectAnswer = viewModel::selectAnswer,
+        onNextQuestion = viewModel::nextQuestion,
+        onClearError = viewModel::clearError,
+        onSpeak = viewModel::speak
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TestPracticeContent(
+    lists: List<KnownListEntity>,
+    selectedListId: Long?,
+    targetQuestionCount: Int,
+    availableCount: Int,
+    questions: List<TestQuestion>,
+    currentIndex: Int,
+    selectedAnswer: Int?,
+    correctCount: Int,
+    isCompleted: Boolean,
+    errorMessage: String?,
+    onSelectList: (Long?) -> Unit,
+    onSetQuestionCount: (Int, Boolean) -> Unit,
+    onReloadTest: () -> Unit,
+    onSelectAnswer: (Int) -> Unit,
+    onNextQuestion: () -> Unit,
+    onClearError: () -> Unit,
+    onSpeak: (String) -> Unit
+) {
     val currentQ = questions.getOrNull(currentIndex)
+    val effectiveMax = maxOf(availableCount, questions.size)
+    val effectiveCount = if (effectiveMax > 0) targetQuestionCount.coerceIn(1, effectiveMax) else 0
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        if (isCompleted) "Test-Ergebnis"
-                        else "Testen (${currentIndex + 1} / ${questions.size})"
+                        when {
+                            questions.isEmpty() && !isCompleted -> "Testen"
+                            isCompleted -> "Test-Ergebnis"
+                            else -> "Testen (${currentIndex + 1} / ${questions.size})"
+                        }
                     )
                 }
             )
@@ -51,7 +105,7 @@ fun TestPracticeScreen(
             if (!isCompleted && currentQ != null && selectedAnswer != null) {
                 Surface(tonalElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
                     Button(
-                        onClick = viewModel::nextQuestion,
+                        onClick = onNextQuestion,
                         modifier = Modifier
                             .navigationBarsPadding()
                             .padding(16.dp)
@@ -84,33 +138,103 @@ fun TestPracticeScreen(
                 item {
                     FilterChip(
                         selected = selectedListId == null,
-                        onClick = { viewModel.setSelectedList(null) },
+                        onClick = { onSelectList(null) },
                         label = { Text("Alle Bekannten") }
                     )
                 }
                 items(lists, key = { it.id }) { list ->
                     FilterChip(
                         selected = selectedListId == list.id,
-                        onClick = { viewModel.setSelectedList(list.id) },
+                        onClick = { onSelectList(list.id) },
                         label = { Text(list.name) }
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
 
-            val countOptions = listOf(5, 10, 20)
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                countOptions.forEachIndexed { index, cnt ->
-                    SegmentedButton(
-                        selected = targetQuestionCount == cnt,
-                        onClick = { viewModel.setQuestionCount(cnt) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = countOptions.size)
-                    ) {
-                        Text("$cnt Fragen")
+            if (effectiveMax > 0) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Fragen: $effectiveCount / $effectiveMax",
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.testTag("test_count_label")
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedIconButton(
+                                    onClick = { onSetQuestionCount((effectiveCount - 1).coerceAtLeast(1), true) },
+                                    enabled = effectiveCount > 1,
+                                    modifier = Modifier.size(36.dp).testTag("test_count_dec")
+                                ) {
+                                    Text("−", style = MaterialTheme.typography.titleMedium)
+                                }
+                                OutlinedIconButton(
+                                    onClick = { onSetQuestionCount((effectiveCount + 1).coerceAtMost(effectiveMax), true) },
+                                    enabled = effectiveCount < effectiveMax,
+                                    modifier = Modifier.size(36.dp).testTag("test_count_inc")
+                                ) {
+                                    Text("+", style = MaterialTheme.typography.titleMedium)
+                                }
+                                TextButton(
+                                    onClick = { onSetQuestionCount(effectiveMax, true) },
+                                    enabled = effectiveCount != effectiveMax,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                ) {
+                                    Text("Alle ($effectiveMax)")
+                                }
+                            }
+                        }
+                        if (effectiveMax > 1) {
+                            Slider(
+                                value = effectiveCount.toFloat(),
+                                onValueChange = { onSetQuestionCount(it.roundToInt().coerceIn(1, effectiveMax), false) },
+                                onValueChangeFinished = onReloadTest,
+                                valueRange = 1f..effectiveMax.toFloat(),
+                                steps = (effectiveMax - 2).coerceAtLeast(0).coerceAtMost(48),
+                                modifier = Modifier.fillMaxWidth().testTag("test_count_slider")
+                            )
+                        }
                     }
                 }
+                Spacer(Modifier.height(16.dp))
             }
-            Spacer(Modifier.height(16.dp))
+
+            if (errorMessage != null) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = errorMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = onClearError) {
+                            Icon(Icons.Default.Clear, contentDescription = "Fehler schließen")
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
 
             if (questions.isEmpty() && !isCompleted) {
                 Box(modifier = Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
@@ -145,7 +269,7 @@ fun TestPracticeScreen(
                         )
                         Spacer(Modifier.height(24.dp))
                         Button(
-                            onClick = viewModel::loadTest,
+                            onClick = onReloadTest,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null)
@@ -172,7 +296,7 @@ fun TestPracticeScreen(
                             textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(8.dp))
-                        IconButton(onClick = { viewModel.speak(currentQ.prompt) }) {
+                        IconButton(onClick = { onSpeak(currentQ.prompt) }) {
                             Icon(Icons.Default.PlayArrow, contentDescription = "Aussprechen")
                         }
                         Text(
@@ -195,7 +319,7 @@ fun TestPracticeScreen(
                     }
 
                     OutlinedButton(
-                        onClick = { viewModel.selectAnswer(index) },
+                        onClick = { onSelectAnswer(index) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp),

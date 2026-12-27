@@ -37,10 +37,13 @@ fun VocabularyScreen(
     val selectedListId by viewModel.selectedListId.collectAsStateWithLifecycle()
     val totalCount by viewModel.totalCount.collectAsStateWithLifecycle()
     val knownCount by viewModel.knownCount.collectAsStateWithLifecycle()
+    val activeListTotalCount by viewModel.activeListTotalCount.collectAsStateWithLifecycle()
+    val activeListKnownCount by viewModel.activeListKnownCount.collectAsStateWithLifecycle()
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf<KnownListEntity?>(null) }
     var showDuplicateDialog by remember { mutableStateOf<KnownListEntity?>(null) }
+    var showDeleteDialog by remember { mutableStateOf<KnownListEntity?>(null) }
     var newListText by remember { mutableStateOf("") }
     var renameListText by remember { mutableStateOf("") }
     var duplicateListText by remember { mutableStateOf("") }
@@ -141,9 +144,11 @@ fun VocabularyScreen(
                         Spacer(Modifier.height(8.dp))
 
                         if (activeList != null) {
-                            val knownWordsInList = words.count { it.status == WordStatus.KNOWN }
-                            val totalWordsInList = words.size
-                            val knownRatio = if (totalWordsInList > 0) knownWordsInList.toFloat() / totalWordsInList else 0f
+                            val knownWordsInList = activeListKnownCount
+                            val totalWordsInList = activeListTotalCount
+                            val knownRatio = if (totalWordsInList > 0) {
+                                (knownWordsInList.toFloat() / totalWordsInList).coerceIn(0f, 1f)
+                            } else 0f
 
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
@@ -155,7 +160,7 @@ fun VocabularyScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = activeList.name,
                                                 style = MaterialTheme.typography.titleMedium,
@@ -183,7 +188,7 @@ fun VocabularyScreen(
                                                 Icon(Icons.Default.Edit, contentDescription = "Umbenennen")
                                             }
                                             IconButton(onClick = {
-                                                viewModel.deleteList(activeList.id)
+                                                showDeleteDialog = activeList
                                             }) {
                                                 Icon(Icons.Default.Delete, contentDescription = "Löschen", tint = MaterialTheme.colorScheme.error)
                                             }
@@ -309,6 +314,25 @@ fun VocabularyScreen(
             }
         )
     }
+
+    showDeleteDialog?.let { list ->
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = null },
+            title = { Text("Liste löschen?") },
+            text = { Text("Möchtest du „${list.name}“ wirklich löschen? Wörter, die in keiner anderen Liste liegen, werden wieder als unbekannt markiert.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteList(list.id)
+                        showDeleteDialog = null
+                    }
+                ) { Text("Löschen", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = null }) { Text("Abbrechen") }
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -395,15 +419,28 @@ private fun WordItem(
                 }
 
                 val isKnown = word.status == WordStatus.KNOWN
+                val statusLabel = when (word.status) {
+                    WordStatus.KNOWN -> "Bekannt"
+                    WordStatus.LEARNING -> "Lernend"
+                    WordStatus.UNKNOWN -> "Unbekannt"
+                }
                 FilterChip(
                     selected = isKnown,
                     onClick = onToggleStatus,
-                    label = { Text(if (isKnown) "Bekannt" else "Unbekannt") },
+                    label = { Text(statusLabel) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
-                        labelColor = MaterialTheme.colorScheme.onErrorContainer
+                        containerColor = if (word.status == WordStatus.LEARNING) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+                        },
+                        labelColor = if (word.status == WordStatus.LEARNING) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        }
                     )
                 )
             }

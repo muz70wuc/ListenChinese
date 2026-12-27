@@ -53,6 +53,9 @@ interface WordDao {
     @Query("SELECT * FROM words WHERE status = 'KNOWN' ORDER BY RANDOM() LIMIT :limit")
     suspend fun getRandomKnownWords(limit: Int): List<WordEntity>
 
+    @Query("SELECT * FROM words WHERE status = 'KNOWN'")
+    suspend fun getAllKnownWords(): List<WordEntity>
+
     @Query(
         """
         SELECT * FROM words 

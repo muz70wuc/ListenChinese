@@ -1,9 +1,9 @@
 package com.example.hanzihoeren.logic
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
-import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,9 +16,17 @@ import java.io.IOException
 import kotlin.math.sqrt
 
 class AudioRecorderManager(private val context: Context) {
+    private val recorderLock = Any()
+
+    @Volatile
     private var recorder: AudioRecord? = null
+
+    @Volatile
     private var recordingThread: Thread? = null
+
+    @Volatile
     private var isRecording = false
+
     private val outputFile: File = File(context.cacheDir, "speech_recording.pcm")
     private val wavFile: File = File(context.cacheDir, "speech_recording.wav")
     private var mediaPlayer: MediaPlayer? = null
@@ -26,59 +34,79 @@ class AudioRecorderManager(private val context: Context) {
     private val sampleRate = 16000
     private val channelConfig = AudioFormat.CHANNEL_IN_MONO
     private val audioFormat = AudioFormat.ENCODING_PCM_16BIT
-    private val bufferSize = AudioRecord.getMinBufferSize(sampleRate, channelConfig, audioFormat)
+    private val bufferSize = maxOf(
+        AudioRecord.getMinBufferSize(sampleRate, channelConfig, audioFormat).let { if (it > 0) it else 0 },
+        3584
+    )
 
     private val _liveLevel = MutableStateFlow(0f)
     val liveLevel: StateFlow<Float> = _liveLevel.asStateFlow()
 
     val hasRecording: Boolean get() = wavFile.exists() && wavFile.length() > 44
 
+    @Volatile
     var onAutoStop: (() -> Unit)? = null
 
     fun startRecording(maxDurationMs: Long = 8000L): String? {
-        if (isRecording) return null
-        try {
-            outputFile.delete()
-            wavFile.delete()
-            recorder = AudioRecord(
-                MediaRecorder.AudioSource.MIC,
-                sampleRate,
-                channelConfig,
-                audioFormat,
-                maxOf(bufferSize, 3584)
-            )
-            if (recorder?.state != AudioRecord.STATE_INITIALIZED) {
-                return "Mikrofon konnte nicht initialisiert werden (AudioRecord state uninitialized)."
+        synchronized(recorderLock) {
+            if (isRecording) return null
+            var localRecorder: AudioRecord? = null
+            try {
+                outputFile.delete()
+                wavFile.delete()
+                localRecorder = AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    sampleRate,
+                    channelConfig,
+                    audioFormat,
+                    bufferSize
+                )
+                if (localRecorder.state != AudioRecord.STATE_INITIALIZED) {
+                    localRecorder.release()
+                    return "Mikrofon konnte nicht initialisiert werden (AudioRecord state uninitialized)."
+                }
+
+                recorder = localRecorder
+                isRecording = true
+                localRecorder.startRecording()
+
+                recordingThread = Thread({
+                    writeAudioDataWithVAD(localRecorder, maxDurationMs)
+                }, "AudioRecorderThread").apply { start() }
+                return null
+            } catch (e: SecurityException) {
+                isRecording = false
+                try { localRecorder?.release() } catch (_: Exception) {}
+                recorder = null
+                _liveLevel.value = 0f
+                return "Mikrofon-Berechtigung verweigert: ${e.message}"
+            } catch (e: Exception) {
+                isRecording = false
+                try { localRecorder?.release() } catch (_: Exception) {}
+                recorder = null
+                _liveLevel.value = 0f
+                return "Fehler beim Starten der Aufnahme: ${e.message}"
             }
-
-            isRecording = true
-            recorder?.startRecording()
-
-            recordingThread = Thread {
-                writeAudioDataWithVAD(maxDurationMs)
-            }.apply { start() }
-            return null
-        } catch (e: SecurityException) {
-            isRecording = false
-            return "Mikrofon-Berechtigung verweigert: ${e.message}"
-        } catch (e: Exception) {
-            isRecording = false
-            return "Fehler beim Starten der Aufnahme: ${e.message}"
         }
     }
 
-    private fun writeAudioDataWithVAD(maxDurationMs: Long) {
+    private fun writeAudioDataWithVAD(localRecorder: AudioRecord, maxDurationMs: Long) {
         val data = ByteArray(bufferSize)
         val startTime = System.currentTimeMillis()
         var speechDetected = false
         var silenceFrames = 0
         val silenceThreshold = 300.0
         val requiredSilenceFrames = 25
+        var autoStopped = false
 
         try {
             FileOutputStream(outputFile).use { fos ->
                 while (isRecording) {
-                    val read = recorder?.read(data, 0, data.size) ?: 0
+                    val read = try {
+                        localRecorder.read(data, 0, data.size)
+                    } catch (_: Exception) {
+                        break
+                    }
                     if (read > 0) {
                         fos.write(data, 0, read)
 
@@ -86,7 +114,7 @@ class AudioRecorderManager(private val context: Context) {
                         val shorts = read / 2
                         for (i in 0 until read step 2) {
                             if (i + 1 >= read) break
-                            val s = ((data[i+1].toInt() shl 8) or (data[i].toInt() and 0xff)).toShort()
+                            val s = ((data[i + 1].toInt() shl 8) or (data[i].toInt() and 0xff)).toShort()
                             sum += (s * s).toDouble()
                         }
                         val rms = if (shorts > 0) sqrt(sum / shorts) else 0.0
@@ -99,34 +127,60 @@ class AudioRecorderManager(private val context: Context) {
                             silenceFrames++
                             if (silenceFrames >= requiredSilenceFrames) {
                                 isRecording = false
+                                autoStopped = true
                             }
                         }
 
                         if (System.currentTimeMillis() - startTime > maxDurationMs) {
                             isRecording = false
+                            autoStopped = true
                         }
+                    } else if (read < 0) {
+                        break
                     }
                 }
             }
-            rawPcmToWavFixed(outputFile, wavFile, sampleRate)
-            if (speechDetected && wavFile.length() > 44) {
-                onAutoStop?.invoke()
+            if (outputFile.exists() && outputFile.length() > 0) {
+                rawPcmToWavFixed(outputFile, wavFile, sampleRate)
             }
         } catch (e: IOException) {
             e.printStackTrace()
+        } finally {
+            // Always release AudioRecord on auto-stop or read error so the mic is never leaked.
+            synchronized(recorderLock) {
+                if (recorder === localRecorder) {
+                    isRecording = false
+                    try { localRecorder.stop() } catch (_: Exception) {}
+                    try { localRecorder.release() } catch (_: Exception) {}
+                    recorder = null
+                    recordingThread = null
+                }
+            }
+            _liveLevel.value = 0f
+        }
+
+        if (autoStopped && speechDetected && wavFile.exists() && wavFile.length() > 44) {
+            onAutoStop?.invoke()
         }
     }
 
     fun stopRecording(): File? {
-        if (!isRecording) return if (hasRecording) wavFile else null
-        isRecording = false
-        try {
-            recorder?.stop()
-            recorder?.release()
+        val threadToJoin: Thread?
+        synchronized(recorderLock) {
+            isRecording = false
+            val currentRecorder = recorder
             recorder = null
-            recordingThread?.join(500)
-        } catch (e: Exception) {
-            e.printStackTrace()
+            threadToJoin = recordingThread
+            recordingThread = null
+            if (currentRecorder != null) {
+                try { currentRecorder.stop() } catch (_: Exception) {}
+                try { currentRecorder.release() } catch (_: Exception) {}
+            }
+        }
+        if (threadToJoin != null && threadToJoin !== Thread.currentThread()) {
+            try { threadToJoin.join(500) } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
         }
         _liveLevel.value = 0f
         return if (hasRecording) wavFile else null
@@ -135,7 +189,7 @@ class AudioRecorderManager(private val context: Context) {
     fun playRecording() {
         if (!hasRecording) return
         try {
-            mediaPlayer?.release()
+            stopPlayback()
             mediaPlayer = MediaPlayer().apply {
                 setAudioAttributes(
                     AudioAttributes.Builder()
@@ -143,19 +197,34 @@ class AudioRecorderManager(private val context: Context) {
                         .setUsage(AudioAttributes.USAGE_MEDIA)
                         .build()
                 )
+                setOnCompletionListener { player ->
+                    player.release()
+                    if (mediaPlayer === player) mediaPlayer = null
+                }
+                setOnErrorListener { player, _, _ ->
+                    player.release()
+                    if (mediaPlayer === player) mediaPlayer = null
+                    true
+                }
                 setDataSource(wavFile.absolutePath)
                 prepare()
                 start()
             }
         } catch (e: Exception) {
+            stopPlayback()
             e.printStackTrace()
         }
     }
 
-    fun release() {
-        stopRecording()
-        mediaPlayer?.release()
+    fun stopPlayback() {
+        try { mediaPlayer?.release() } catch (_: Exception) {}
         mediaPlayer = null
+    }
+
+    fun release() {
+        onAutoStop = null
+        stopRecording()
+        stopPlayback()
     }
 
     private fun rawPcmToWavFixed(pcmFile: File, wavFile: File, sampleRate: Int) {
