@@ -9,8 +9,8 @@ Backend.
 ## Screenshots
 
 Die folgenden Originalaufnahmen zeigen die fünf Bereiche der App. Die Bilder
-liegen unter [`docs/screenshots/`](docs/screenshots/); eine Zuordnung und der
-noch offene Screenshot-Wunsch stehen in der
+liegen unter [`docs/screenshots/`](docs/screenshots/); eine Zuordnung und
+Hinweise zu historischen UI-Zuständen stehen in der
 [Screenshot-Checkliste](docs/screenshots/README.md).
 
 <details>
@@ -35,7 +35,7 @@ noch offene Screenshot-Wunsch stehen in der
 </details>
 
 <details>
-<summary>Testen: 10 ausgewählt, 7 Fragen verfügbar</summary>
+<summary>Testen (historischer Stand): 10 ausgewählt, 7 Fragen verfügbar</summary>
 
 ![Testansicht mit gewählter Länge 10 und sieben verfügbaren Fragen](docs/screenshots/quiz-ten-selected-seven-available.png)
 
@@ -48,11 +48,11 @@ noch offene Screenshot-Wunsch stehen in der
 
 </details>
 
-Die Vokabelaufnahme zeigt **7 / 11843 bekannt** und bereits die bereinigte
-Tab-Leiste **Alle | Bekannt | Listen**. Ein früher gewünschter Zustand mit
-`6 / 11843 bekannt` und einem HSK1-Banner ist in den gelieferten Bildern nicht
-enthalten. HSK1 erscheint in den Screenshots als Listenfilter; die App rendert
-aktuell kein eigenes HSK1-Banner.
+Die Vokabelaufnahme zeigt **7 / 11843 bekannt** und die Tab-Leiste
+**Alle | Bekannt | Listen**. HSK1 erscheint als Listenfilter einer selbst
+angelegten Liste; ein eigenes HSK1-Banner rendert die App nicht. Der
+Test-Screenshot zeigt noch die frühere Preset-Auswahl vor dem Update auf die
+`1..N`-Steuerung.
 
 ## Die fünf Lernbereiche
 
@@ -70,12 +70,12 @@ kann jedes Wort markiert werden, das beim Hören nicht verstanden wurde.
   geübte Sätze (Cooldown: zwei Minuten) und berücksichtigt die Fehlerhistorie
   der enthaltenen Wörter. Für n+1 fließen zusätzlich Wortfrequenz und
   Wortart-Flexibilität in die Priorisierung ein.
-- Innerhalb des gerankten Kandidatenpools wird ein Satz zufällig gewählt; der
-  zuletzt gezeigte Satz wird nach Möglichkeit übersprungen. Eigene Listen
-  können als Auswahlquelle dienen.
+- Innerhalb der Top-10-Kandidaten wird ein Satz zufällig gewählt; der zuletzt
+  gezeigte Satz wird nach Möglichkeit übersprungen. Eigene Listen können als
+  Auswahlquelle dienen.
 - Die Wiedergabe lässt sich erneut starten und auf **1,0×**, **0,75×** oder
-  **0,5×** stellen. `TtsManager` verwaltet TTS-Initialisierung, Status,
-  Sprechrate, laufende Wiedergabe und Beenden der Android-TTS-Engine.
+  **0,5×** stellen. `TtsManager` (`logic/audio/`) verwaltet
+  TTS-Initialisierung, Status, Sprechrate, laufende Wiedergabe und Freigabe.
 - Beim Bewerten werden Treffer und Fehler pro Wort fortgeschrieben. Ein
   unbekanntes Wort wird nach dem ersten Üben `LEARNING`; ein lernendes Wort
   wird bei mindestens fünf richtigen Antworten und mindestens 80 % Genauigkeit
@@ -86,139 +86,201 @@ kann jedes Wort markiert werden, das beim Hören nicht verstanden wurde.
 Die Vokabelansicht bietet die Tabs **Alle**, **Bekannt** und **Listen**, eine
 Suche über Hanzi, Pinyin und Übersetzung sowie den Kopfzähler
 „bekannt / Gesamtbestand“. Ein Wort lässt sich antippen, um es auszusprechen;
-der Status kann zwischen bekannt und nicht bekannt umgeschaltet werden.
+der Status kann umgeschaltet werden.
 
 - Die `+`-Aktion eines Wortes zeigt seine Listen und erlaubt, es zu einer Liste
   hinzuzufügen oder daraus zu entfernen.
-- Listen können erstellt, umbenannt, dupliziert oder gelöscht werden. Der
-  Daten-Layer unterstützt auch das Kopieren und Verschieben von Wörtern
-  zwischen Listen.
-- Listenmitgliedschaft und Wortstatus sind gekoppelt: Das Hinzufügen markiert
-  das Wort als bekannt; wird es aus seiner letzten Liste entfernt, wird es
-  wieder unbekannt. Auch das Löschen einer Liste kann daher Wortstatus ändern.
-- Die UI zeigt Statusfarben für bekannt und nicht bekannt. `LEARNING` wird in
-  dieser Ansicht mit den nicht bekannten Wörtern zusammengefasst.
-- Die Suche liefert höchstens 150 Einträge pro Abfrage. Die Listen-Prozentzahl
-  wird derzeit aus dieser angezeigten Liste berechnet und kann bei längeren
-  Listen oder aktiver Suche unvollständig sein.
-
-Der gelieferte Vokabel-Screenshot dokumentiert den Stand mit **7 / 11843
-bekannt**, Suchfeld, Wortkarten, `+`-Aktion und der Tab-Leiste
-**Alle | Bekannt | Listen**. HSK1 ist kein eingebauter Katalog-Banner, sondern
-ein möglicher Name einer selbst angelegten Liste.
+- Listen können erstellt, umbenannt, dupliziert oder (mit Bestätigungsdialog)
+  gelöscht werden. Der Daten-Layer unterstützt zudem `copyWordsBetweenLists`,
+  `moveWordsBetweenLists` und `updateWordLists` (aktuell noch ohne eigene
+  UI-Bedienelemente).
+- Das Hinzufügen zu einer Liste markiert ein Wort als `KNOWN`; wird es aus
+  seiner letzten Liste entfernt (oder seine letzte Liste gelöscht), fällt es
+  auf `UNKNOWN` zurück. Ein manuelles Umschalten eines einzelnen Wortes auf
+  `UNKNOWN` belässt es in der Liste, sodass Listen-Fortschritte unter 100 %
+  abbildbar bleiben.
+- Die Status-Chips unterscheiden **Bekannt** (`KNOWN`), **Lernend** (`LEARNING`)
+  und **Unbekannt** (`UNKNOWN`).
+- Suchergebnisse sind auf höchstens 150 Einträge pro Abfrage begrenzt. Die
+  **Listen-Statistik** (`bekannt / gesamt`, Prozentbalken) nutzt dagegen exakte
+  Room-`COUNT(*)`-Flows (`observeCountForList`, `observeKnownCountForList`) und
+  ist unabhängig von Suchfilter und 150er-Limit.
 
 ### Schreiben – chinesische Zeichen im Tianzige-Raster
 
 Die Schreibübung zeigt ein Zeichen, Pinyin und Bedeutung in einem
-Tianzige-ähnlichen Raster mit Mittellinien und diagonalen Hilfslinien. Die
-Vorlage mit dem blass eingeblendeten Zielzeichen ist ein- und ausschaltbar.
-Nutzer können Striche löschen, die Zeichnung prüfen und zum nächsten Zeichen
-wechseln.
+Tianzige-Raster mit Mittellinien und diagonalen Hilfslinien. Die Vorlage mit
+dem blass eingeblendeten Zielzeichen ist ein- und ausschaltbar. Nutzer können
+Striche löschen, die Zeichnung prüfen und zum nächsten Zeichen wechseln.
 
-- Ohne Listenfilter stammen die Zeichen aus den als bekannt markierten
+- Ohne Listenfilter stammen die Zeichen aus den als `KNOWN` markierten
   Vokabeln; mit Listenfilter aus den Wörtern der gewählten Liste.
-- Zeichen werden aus den Hanzi-Einträgen extrahiert und dedupliziert.
-  Ungeübte beziehungsweise bisher schwach bewertete Zeichen werden bevorzugt.
-- `character_stats` speichert Versuche, letzten Score, Score-Summe und
-  Änderungszeitpunkt.
-- **Bewertungsgrenze:** Der aktuelle Evaluator erkennt keine Strichfolge und
-  vergleicht nicht die gezeichnete Form mit dem Zielzeichen. Er bewertet
-  hauptsächlich Zeichenflächen-Proportionen und Strichanzahl; der
-  `targetCharacter`-Parameter fließt nicht in die Bewertung ein.
+- Zeichen werden dedupliziert und initial nach Übungsbedarf sortiert. Während
+  einer Sitzung bleibt die Reihenfolge stabil, sodass das Aktualisieren von
+  `character_stats` den aktiven Index nicht verspringen lässt.
+- Beim Listenwechsel werden gezeichnete Striche auch dann geleert, wenn der
+  Index bereits auf `0` steht.
+- **Bewertungsgrenze (WIP):** `CharacterEvaluator` (`logic/analysis/`) erkennt
+  keine Strichfolge und vergleicht nicht die Form mit dem Zielzeichen; er
+  bewertet Bounding-Box-Proportionen (40 %) und Strichanzahl (60 %).
 
-Der Screenshot zeigt die HSK1-Liste, aktivierte Vorlage, Wortkarte und das
-Raster vor der Eingabe.
+### Testen – Multiple-Choice-Wiederholung (`1..N`)
 
-### Testen – Multiple-Choice-Wiederholung
+Ein Test fragt Hanzi ab, zeigt Pinyin und lässt aus vier Übersetzungsoptionen
+wählen. Antwortoptionen werden farbig markiert; am Ende erscheint die Anzahl
+richtiger Antworten.
 
-Ein Test fragt Hanzi ab, zeigt Pinyin und lässt eine Übersetzungsoption
-auswählen. Antwortoptionen werden markiert; am Ende erscheint die Anzahl
-richtiger Antworten. Vor dem Start lassen sich die Auswahlquelle und die
-gewünschte Testlänge einstellen.
-
-- Auswahlquelle ist entweder **Alle Bekannten** oder eine eigene Liste.
-- Die Längenauswahl lautet **5**, **10** oder **20 Fragen**. Gibt es weniger
-  passende Wörter als gewählt, ist der Test entsprechend kürzer: Der Screenshot
-  zeigt 10 als Auswahl, aber tatsächlich sieben verfügbare Fragen (`1 / 7`).
-- Aus bis zu 100 zufällig geholten Kandidaten werden Wörter mit höherer
-  Fehlerquote bevorzugt. Die Reihenfolge wird anschließend gemischt.
-- Falsche und richtige Antworten werden im aktuellen Test gezählt, aber nicht
-  als dauerhafte Wortstatistik gespeichert. Ablenker werden aus dem
-  Wörterbestand gezogen und sind nicht auf die ausgewählte Liste beschränkt.
+- Auswahlquelle ist entweder **Alle Bekannten** oder eine eigene Liste
+  (jeweils nur Wörter mit Status `KNOWN`).
+- Die Fragenanzahl lässt sich flexibel im Bereich **`1..N`** über **Slider**,
+  **`−`/`+`-Buttons** oder **`Alle (N)`** einstellen.
+- `TestSelector.selectWeighted` wählt fehlergewichtet (`Ranking.weakness`) aus
+  dem **vollständigen** Bestand bekannter Wörter ohne früheres 100er-Limit;
+  Gleichstände und die Ausgabereihenfolge werden gemischt.
+- Distraktoren werden nach Übersetzung dedupliziert (Fallback auf den Pool bei
+  Kollisionen). Der Empty-State wird sauber angezeigt, wenn keine bekannten
+  Wörter vorhanden sind.
+- `TestPracticeViewModel` beobachtet `availableCount` reaktiv und lädt den
+  Test automatisch nach, sobald im Hintergrund bekannte Wörter hinzukommen (oder
+  leert veraltete Fragen, wenn der Pool auf `0` fällt).
+- Testergebnisse werden im aktuellen Durchlauf gezählt, aber nicht als
+  dauerhafte Wortstatistik zurückgeschrieben.
 
 ### Sprechen – Aussprachetraining (Work in Progress)
 
-Der Aussprachebereich übt entweder einzelne Wörter oder ganze Sätze. Eine
-eigene Liste kann als Quelle dienen; standardmäßig werden bekannte Wörter
-verwendet. Im Satzmodus lädt die App bis zu 50 n+0-Sätze. Die Ansicht bietet
-Aufnehmen/Stoppen, Aufnahme anhören, Prüfen, Referenz und Nächstes.
+Der Aussprachebereich trennt **Wort-Modus** (Einzelwörter, Aufnahme max. 8 s)
+und **Satz-Modus** (bis zu 50 `n+0`-Sätze, Aufnahme max. 15 s) mit eigenen
+Empty-States und skalierter Schriftgröße für Sätze.
 
-- Die Aufnahme nutzt `AudioRecord` mit 16-kHz-Mono-PCM und einer einfachen
-  Voice-Activity-Detection. Wörter werden maximal acht Sekunden, Sätze maximal
-  15 Sekunden aufgenommen; erkannte Stille kann die Aufnahme früher beenden.
-- Android `SpeechRecognizer` wird mit `zh-CN` und Offline-Präferenz angefragt.
-  Ob Offline-Erkennung verfügbar ist, hängt vom Gerät und dessen Sprachpaketen
-  ab.
-- `ToneSandhiNormalizer` berechnet derzeit eine positionsbasierte
-  Zeichenähnlichkeit; das ist keine Pinyin- oder Ton-Sandhi-Erkennung.
-- Der als Tonhöhe/Rhythmus bezeichnete Teil von `PitchContourAnalyzer` bewertet
-  momentan grobe Lautstärke-/RMS-Bereiche, keine tatsächliche Tonhöhenkontur.
-  Der Gesamtscore kombiniert Text mit 70 % und diesen Audiowert mit 30 %.
-- **Bekannter Aufnahmefehler:** Bei automatischem Stop kann die UI weiterhin
-  „Aufnahme läuft“ anzeigen. Der Auto-Stop-Pfad gibt den `AudioRecord`-Recorder
-  nicht zuverlässig frei; wiederholte Aufnahmen können dadurch beeinträchtigt
-  werden.
-- `pronunciation_stats` speichert Versuche und Scores pro Zieltext.
-  `custom_reference_audio` und Import-/Reset-Methoden im ViewModel sind
-  vorbereitet; ein Datei-Auswahl- und Reset-Bedienelement ist im Screen noch
-  nicht vorhanden. Ohne eingebundene eigene Referenz wird TTS als Referenz
-  verwendet.
+- `AudioRecorderManager` (`logic/audio/`) nimmt 16-kHz-Mono-PCM mit einfacher
+  VAD auf, schreibt eine RIFF/WAV-Datei in den Cache und serialisiert alle
+  `AudioRecord`-Zustandswechsel über einen Lock. Auch bei automatischem Stop
+  (Stille/Timeout) wird der Recorder sicher freigegeben und `_liveLevel` auf
+  `0f` zurückgesetzt; `MediaPlayer`-Instanzen werden nach Abschluss, Fehler
+  oder Release freigegeben.
+- Bei `evaluate()` wird die Aufnahme gestoppt, **bevor** Android
+  `SpeechRecognizer` (`zh-CN`, Offline-Präferenz) gestartet wird, damit beide
+  nicht um das Mikrofon konkurrieren.
+- `ToneSandhiNormalizer` (`logic/analysis/`) berechnet nach Bereinigung von
+  Satzzeichen/Symbolen/Leerzeichen eine normalisierte
+  **Levenshtein-Zeichenähnlichkeit** (`0..100`).
+- `PitchContourAnalyzer` (`logic/analysis/`) bewertet experimentelle
+  RMS-Lautstärke-Bereiche (`0..85`). Der Gesamtscore kombiniert Text (70 %) und
+  Lautstärke/Energie (30 %) und ist in der UI als experimentell gekennzeichnet.
+- `pronunciation_stats` speichert Versuche und Score-Summen. Die Reihenfolge
+  der Übungseinträge bleibt während einer Sitzung stabil.
+- **Offene WIP-Grenzen:**
+  - `SpeechRecognizer` wertet weiterhin live über das Mikrofon aus (nicht die
+    bereits aufgezeichnete WAV-Datei).
+  - Keine echte Pinyin-, Ton-Sandhi- oder F0-Tonhöhenerkennung.
+  - `custom_reference_audio` (Dateinamen per SHA-256-Hash) sowie
+    Import-/Reset-Methoden im ViewModel sind vorbereitet, besitzen aber noch
+    keine UI-Bedienelemente. Ohne eigene Referenz wird TTS verwendet.
 
-Der Screenshot zeigt den Satzmodus mit HSK1-Filter, Aufnahme-/Prüf-/Referenz-
-Aktionen und der WAV-Datei-Diagnose. Er dokumentiert UI-Zustand, nicht die
-Zuverlässigkeit der experimentellen Auswertung.
+## Projekt- und Paketstruktur
 
-## Architektur und Daten
-
-- **Plattform:** Kotlin, Jetpack Compose, Android ViewModels, coroutines und
-  Flow; Build mit Android Gradle Plugin 8.13.2 und Kotlin 2.0.21.
-- **Persistenz:** Room 2.6.1, Datenbankversion 6, Dateiname `hanzi_hoeren.db`.
-  Tabellen umfassen Wörter, Sätze und Satz-Wort-Verknüpfungen, eigene Listen,
-  Schreibstatistiken, Aussprachestatistiken und Referenz-Audio-Pfade.
-- **Migrationen:** Die Room-Migrationen laufen von Version 1 bis 6. Sie legen
-  Listen, Schreib- und Aussprache-Statistiken sowie die
-  `custom_reference_audio`-Tabelle an. Statusänderungen aktualisieren außerdem
-  den gespeicherten Zähler unbekannter Wörter je Satz.
-- **Vorbelegung:** `app/src/main/assets/seed.db` wird beim ersten Öffnen als
-  Datenbankgrundlage verwendet. Die Seed-Datei selbst enthält 11.843 Wörter,
-  31.163 Sätze und 179.480 Verknüpfungen. In der Rohdatei sind 11.543 Wörter
-  `UNKNOWN` und 300 `LEARNING`; die Erstinitialisierung/Migration setzt
-  Wortstatus auf `UNKNOWN`, sodass der Rohdatei-Status nicht dem frisch
-  migrierten App-Status entsprechen muss.
-- **Quellaufbereitung:** [`app/src/build_tools/build_seed_db.py`](app/src/build_tools/build_seed_db.py)
-  baut die Room-kompatible Seed-Datenbank aus CC-CEDICT- und
-  Tatoeba-Quelldaten. Der Seed und Lernfortschritt bleiben lokal; es gibt keinen
-  App-Server.
-- **TTS:** `TtsManager` fordert eine vereinfachte chinesische Stimme an,
-  meldet Initialisierung und fehlende Sprachdaten und verwaltet Wiedergabe
-  sowie Sprechrate. Eine installierte Stimme und Offline-Sprachdienste sind
-  Android-Systemvoraussetzungen.
-
-## Setup und Build
-
-Voraussetzungen: Android Studio, Android SDK 35 und JDK 17 oder kompatibel.
-Projekt in Android Studio öffnen oder den Gradle-Wrapper verwenden:
-
-```sh
-./gradlew compileDebugKotlin
-./gradlew testDebugUnitTest
-./gradlew assembleDebug
+```text
+app/
+├── build.gradle.kts                         # Module Build (compileSdk 37, compilerOptions, Deps)
+├── schemas/com.example.hanzihoeren.data.AppDatabase/
+│   └── 1.json .. 6.json                     # Exportierte Room-Schemas (unverändert)
+└── src/
+    ├── main/
+    │   ├── AndroidManifest.xml              # RECORD_AUDIO, offline-first (kein INTERNET)
+    │   ├── assets/seed.db                   # Vorbefüllte Seed-DB (Version 1)
+    │   └── java/com/example/hanzihoeren/
+    │       ├── MainActivity.kt              # Single-Activity-Host, 5-Tab-NavigationBar
+    │       ├── data/                        # AppDatabase, Entities, Converters, 6 DAOs, PracticeRepository
+    │       ├── logic/                       # 5 ViewModels, PracticeUiState, TestSelector
+    │       │   ├── audio/                   # TtsManager, AudioRecorderManager, SpeechRecognitionEngine
+    │       │   └── analysis/                # CharacterEvaluator, PitchContourAnalyzer, ToneSandhiNormalizer
+    │       └── ui/                          # 5 Compose-Screens (Practice, Vocabulary, Character, Test, Speech)
+    ├── test/java/com/example/hanzihoeren/   # JVM Unit- & Robolectric-Tests
+    │   ├── data/                            # DatabaseAndRepositoryRobolectricTest
+    │   └── logic/                           # TestSelectorAndRankingTest
+    │       └── analysis/                    # CharacterEvaluatorTest, PitchContourAnalyzerTest, ToneSandhiNormalizerTest
+    ├── androidTest/java/com/example/hanzihoeren/ui/
+    │                                        # Compose UI-/Instrumentation-Tests (ComponentsComposeTest, MainAppNavigationTest)
+    └── build_tools/                         # build_seed_db.py + CC-CEDICT/Tatoeba-Rohdaten
+.maestro/                                    # 3 Maestro-E2E-Flows
+docs/screenshots/                            # 5 Screenshots + Checkliste
 ```
 
-Das Debug-APK liegt anschließend unter
-`app/build/outputs/apk/debug/`. Im Repository sind derzeit keine Dateien unter
-`app/src/test`; der Unit-Test-Task hat deshalb keine projektspezifischen Tests.
-Optionen des Seed-Builders lassen sich anzeigen mit:
+Der aktive Tab in `MainActivity` wird per `rememberSaveable` über
+Konfigurationsänderungen erhalten.
+
+## Architektur, Datenbank & Toolchain
+
+- **Plattform:** Kotlin `2.2.10`, Jetpack Compose (Material 3, Dynamic Color ab
+  Android 12), ViewModels, Coroutines `1.11.0` und Flow.
+- **Build-Toolchain:** Gradle **`9.6.0`**, Android Gradle Plugin **`9.5.3`**,
+  KSP **`2.3.6`**, `compileSdk = 37`, `targetSdk = 35`, `minSdk = 24`,
+  JVM-Target **`17`** (migriert auf `kotlin { compilerOptions }`).
+  - Empfohlenes Build-JDK: **JDK 21** (z. B. JBR 21). Neuere System-JDKs wie
+    JDK 25 können mit einzelnen Tools Probleme bereiten.
+  - Eine zentrale `val composeBom`-Instanz in `app/build.gradle.kts` wird für
+    die getrennten Classpaths `implementation` und `androidTestImplementation`
+    wiederverwendet (es gibt keine `libs.versions.toml`).
+- **Persistenz:** Room **`2.8.5`**, Datenbankversion **`6`**, Dateiname
+  `hanzi_hoeren.db`, **keine** `fallbackToDestructiveMigration()`.
+  Migrationen laufen von `1→2` bis `5→6`; `app/schemas/` enthält alle
+  Snapshots.
+- **Vorbelegung:** `app/src/main/assets/seed.db` (`user_version = 1`, keine
+  `room_master_table`) enthält 11.843 Wörter (`UNKNOWN`: 11.543, `LEARNING`:
+  300), 31.163 Sätze und 179.480 `sentence_words`-Verknüpfungen.
+  `MIGRATION_1_2` setzt beim ersten Öffnen alle Wortstatus auf `UNKNOWN` und
+  berechnet `sentences.unknownCount` neu.
+- **Quellaufbereitung:** [`app/src/build_tools/build_seed_db.py`](app/src/build_tools/build_seed_db.py)
+  baut die Room-kompatible Seed-Datenbank aus CC-CEDICT- und Tatoeba-Daten.
+
+### Übernommene vs. zurückgestellte Updates
+
+- **Übernommen:** `compileSdk 35 → 37` (SDK 37 lokal vorhanden), Room
+  `2.8.5`, Coroutines `1.11.0`, `core-ktx 1.20.0`, `activity-compose 1.13.1`,
+  `lifecycle-* 2.11.1`, Robolectric `4.18.1`, `espresso-core 3.7.0`
+  (API-37-Fix für `InputManager.getInstance()`), `androidx.test.ext:junit 1.3.0`.
+- **Bewusst zurückgestellt:**
+  - `compose-bom` bleibt auf `2024.12.01` (kein erzwungener Sprung auf
+    `2026.12.00`).
+  - `gradle.properties` behält die AGP-9-Kompatibilitätsflags
+    (`android.newDsl=false`, `android.builtInKotlin=false` u. a.); die daraus
+    resultierende `BaseAppModuleExtension`-Deprecation-Warnung bleibt bewusst
+    bestehen, bis eine gezielte Migration auf die neue AGP-DSL erfolgt.
+  - Die Deprecation-Hinweise für `ui.test.junit4.v2.createComposeRule` /
+    `createAndroidComposeRule` wurden noch nicht migriert.
+
+## Setup, Build & Tests
+
+Voraussetzungen: Android Studio, Android SDK 37 (und Emulator/Gerät für UI- &
+E2E-Tests) sowie **JDK 21**.
+
+```sh
+export JAVA_HOME="/Pfad/zu/jdk-21"
+export PATH="$JAVA_HOME/bin:$PATH"
+
+./gradlew compileDebugKotlin testDebugUnitTest assembleDebug
+./gradlew connectedDebugAndroidTest
+```
+
+Das Debug-APK liegt unter `app/build/outputs/apk/debug/`.
+
+- **JVM Unit- & Robolectric-Tests (`app/src/test/`):** 5 Testklassen (27 Tests)
+  für `ToneSandhiNormalizer`, `PitchContourAnalyzer`, `CharacterEvaluator`,
+  `TestSelector`/`Ranking` sowie Room-Listenstatistiken (>150 Wörter), CRUD und
+  Practice-Promotionen.
+- **Compose Instrumentation-Tests (`app/src/androidTest/ui/`):** 2 Testklassen
+  (6 Tests) für Navigation über alle 5 Tabs, Listen-Lebenszyklus (`+`-Zuweisung,
+  Status-Toggle, Duplizieren, Löschen), Schreib-Vorlage, `1..N`-Teststeuerung
+  und Wort-/Satz-Modus im Sprechen-Bereich.
+- **Maestro E2E-Tests (`.maestro/`):** 3 Flows für App-Start, Tab-Wechsel,
+  Listenverwaltung + Test-Start und Sprechen-Modi:
+
+```sh
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+maestro test .maestro/
+```
+
+### Seed-Datenbank neu bauen
 
 ```sh
 python3 app/src/build_tools/build_seed_db.py --help

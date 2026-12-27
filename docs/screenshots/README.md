@@ -12,8 +12,9 @@ Reihenfolge zugeordnet:
 3. [`writing-tianzige-hsk1-template.png`](writing-tianzige-hsk1-template.png)
    — Schreiben im Tianzige-Raster, HSK1-Liste und eingeschaltete Vorlage.
 4. [`quiz-ten-selected-seven-available.png`](quiz-ten-selected-seven-available.png)
-   — Testen, HSK1 ist nicht ausgewählt; 10 Fragen sind eingestellt, aber
-   sieben Fragen verfügbar (`1 / 7`).
+   — Testen (historischer UI-Stand vor dem Update auf die `1..N`-Steuerung),
+   HSK1 ist nicht ausgewählt; 10 Fragen sind eingestellt, aber sieben Fragen
+   verfügbar (`1 / 7`).
 5. [`pronunciation-sentence-mode-hsk1.png`](pronunciation-sentence-mode-hsk1.png)
    — Sprechen im Satzmodus mit ausgewählter HSK1-Liste und WAV-Diagnose.
 
