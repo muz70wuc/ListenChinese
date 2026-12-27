@@ -21,9 +21,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke as CanvasStroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.hanzihoeren.data.CharacterStatEntity
+import com.example.hanzihoeren.data.KnownListEntity
+import com.example.hanzihoeren.logic.CharacterPracticeItem
 import com.example.hanzihoeren.logic.CharacterPracticeViewModel
 import com.example.hanzihoeren.logic.Stroke
 
@@ -39,6 +43,36 @@ fun CharacterPracticeScreen(
     val lastScore by viewModel.lastScore.collectAsStateWithLifecycle()
     val showGuideTemplate by viewModel.showGuideTemplate.collectAsStateWithLifecycle()
 
+    CharacterPracticeContent(
+        lists = lists,
+        selectedListId = selectedListId,
+        practiceItems = practiceItems,
+        currentIndex = currentIndex,
+        lastScore = lastScore,
+        showGuideTemplate = showGuideTemplate,
+        onToggleGuideTemplate = viewModel::toggleGuideTemplate,
+        onSelectSet = viewModel::setSelectedList,
+        onSubmitDrawing = viewModel::submitDrawing,
+        onNextItem = { viewModel.nextItem(practiceItems.size) },
+        onSpeak = viewModel::speak
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CharacterPracticeContent(
+    lists: List<KnownListEntity>,
+    selectedListId: Long?,
+    practiceItems: List<CharacterPracticeItem>,
+    currentIndex: Int,
+    lastScore: Int?,
+    showGuideTemplate: Boolean,
+    onToggleGuideTemplate: () -> Unit,
+    onSelectSet: (Long?) -> Unit,
+    onSubmitDrawing: (List<Stroke>, String) -> Unit,
+    onNextItem: () -> Unit,
+    onSpeak: (String) -> Unit
+) {
     val currentItem = practiceItems.getOrNull(currentIndex)
 
     var currentStroke by remember { mutableStateOf(listOf<Offset>()) }
@@ -56,7 +90,7 @@ fun CharacterPracticeScreen(
                 actions = {
                     FilterChip(
                         selected = showGuideTemplate,
-                        onClick = viewModel::toggleGuideTemplate,
+                        onClick = onToggleGuideTemplate,
                         label = { Text("Vorlage") },
                         leadingIcon = {
                             if (showGuideTemplate) {
@@ -91,7 +125,7 @@ fun CharacterPracticeScreen(
                         Button(
                             onClick = {
                                 val sList: List<Stroke> = strokes + if (currentStroke.isNotEmpty()) listOf(Stroke(currentStroke)) else emptyList()
-                                viewModel.submitDrawing(sList, currentItem.character)
+                                onSubmitDrawing(sList, currentItem.character)
                                 strokes = sList
                                 currentStroke = emptyList()
                             },
@@ -101,9 +135,7 @@ fun CharacterPracticeScreen(
                         }
 
                         Button(
-                            onClick = {
-                                viewModel.nextItem(practiceItems.size)
-                            },
+                            onClick = onNextItem,
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Nächstes")
@@ -129,14 +161,14 @@ fun CharacterPracticeScreen(
                 item {
                     FilterChip(
                         selected = selectedListId == null,
-                        onClick = { viewModel.setSelectedList(null) },
+                        onClick = { onSelectSet(null) },
                         label = { Text("Alle Bekannten") }
                     )
                 }
                 items(lists, key = { it.id }) { list ->
                     FilterChip(
                         selected = selectedListId == list.id,
-                        onClick = { viewModel.setSelectedList(list.id) },
+                        onClick = { onSelectSet(list.id) },
                         label = { Text(list.name) }
                     )
                 }
@@ -171,7 +203,7 @@ fun CharacterPracticeScreen(
                                 fontSize = 48.sp,
                                 fontWeight = FontWeight.Bold
                             )
-                            IconButton(onClick = { viewModel.speak(currentItem.character) }) {
+                            IconButton(onClick = { onSpeak(currentItem.character) }) {
                                 Icon(Icons.Default.PlayArrow, contentDescription = "Aussprechen")
                             }
                         }
@@ -295,10 +327,106 @@ fun CharacterPracticeScreen(
                         text = "Ergebnis: $lastScore %",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = if (lastScore!! >= 60) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        color = if (lastScore >= 60) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                     )
                 }
             }
         }
+    }
+}
+
+@Preview(name = "Character Practice Screen - Light")
+@Composable
+private fun CharacterPracticeScreenPreview() {
+    MaterialTheme {
+        CharacterPracticeContent(
+            lists = listOf(
+                KnownListEntity(id = 1L, name = "HSK 1"),
+                KnownListEntity(id = 2L, name = "HSK 2")
+            ),
+            selectedListId = 1L,
+            practiceItems = listOf(
+                CharacterPracticeItem(
+                    character = "好",
+                    pinyin = "hǎo",
+                    translation = "gut / gut sein",
+                    stat = CharacterStatEntity(
+                        character = "好",
+                        attempts = 5,
+                        totalScoreSum = 425,
+                        lastScore = 85
+                    )
+                ),
+                CharacterPracticeItem(
+                    character = "人",
+                    pinyin = "rén",
+                    translation = "Mensch / Person",
+                    stat = null
+                )
+            ),
+            currentIndex = 0,
+            lastScore = 85,
+            showGuideTemplate = true,
+            onToggleGuideTemplate = {},
+            onSelectSet = {},
+            onSubmitDrawing = { _, _ -> },
+            onNextItem = {},
+            onSpeak = {}
+        )
+    }
+}
+
+@Preview(name = "Character Practice Screen - Dark", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CharacterPracticeScreenDarkPreview() {
+    MaterialTheme(colorScheme = darkColorScheme()) {
+        CharacterPracticeContent(
+            lists = listOf(
+                KnownListEntity(id = 1L, name = "HSK 1"),
+                KnownListEntity(id = 2L, name = "HSK 2")
+            ),
+            selectedListId = 1L,
+            practiceItems = listOf(
+                CharacterPracticeItem(
+                    character = "好",
+                    pinyin = "hǎo",
+                    translation = "gut / gut sein",
+                    stat = CharacterStatEntity(
+                        character = "好",
+                        attempts = 5,
+                        totalScoreSum = 425,
+                        lastScore = 85
+                    )
+                )
+            ),
+            currentIndex = 0,
+            lastScore = 85,
+            showGuideTemplate = true,
+            onToggleGuideTemplate = {},
+            onSelectSet = {},
+            onSubmitDrawing = { _, _ -> },
+            onNextItem = {},
+            onSpeak = {}
+        )
+    }
+}
+
+@Preview(name = "Character Practice Screen - Empty State")
+@Composable
+private fun CharacterPracticeScreenEmptyPreview() {
+    MaterialTheme {
+        CharacterPracticeContent(
+            lists = emptyList(),
+            selectedListId = null,
+            practiceItems = emptyList(),
+            currentIndex = 0,
+            lastScore = null,
+            showGuideTemplate = true,
+            onToggleGuideTemplate = {},
+            onSelectSet = {},
+            onSubmitDrawing = { _, _ -> },
+            onNextItem = {},
+            onSpeak = {}
+        )
     }
 }
