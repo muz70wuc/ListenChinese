@@ -3,7 +3,7 @@ package com.example.hanzihoeren.ui
 import android.Manifest
 import android.os.Build
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -135,6 +135,12 @@ class MainAppNavigationTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("$listName (Kopie)").fetchSemanticsNodes().isNotEmpty()
         }
+
+        // Verify copy/move overflow actions are exposed when > 1 list exists
+        composeRule.onNodeWithContentDescription("Weitere Listenaktionen").performClick()
+        composeRule.onNodeWithText("Wörter kopieren nach…").assertIsDisplayed()
+        composeRule.onNodeWithText("Wörter verschieben nach…").assertIsDisplayed()
+        Espresso.pressBack()
 
         // Delete duplicated list with confirmation dialog
         composeRule.onNodeWithContentDescription("Löschen").performClick()

@@ -173,4 +173,35 @@ class DatabaseAndRepositoryRobolectricTest {
         repository.recordPractice(sId, mapOf(wId to false))
         assertEquals(WordStatus.LEARNING, db.wordDao().getStatus(wId))
     }
+
+    @Test
+    fun listBatchActions_copyMoveAndUpdateWordLists() = runTest {
+        val ids = insertWords(3, WordStatus.UNKNOWN)
+        val listA = repository.createList("A")
+        val listB = repository.createList("B")
+        val listC = repository.createList("C")
+
+        repository.addWordToList(listA, ids[0])
+        repository.addWordToList(listA, ids[1])
+
+        // Copy A -> B keeps A intact
+        repository.copyWordsBetweenLists(listA, listB)
+        assertEquals(2, db.knownListDao().getWordIdsForList(listA).size)
+        assertEquals(2, db.knownListDao().getWordIdsForList(listB).size)
+
+        // Move A -> C empties A and keeps words KNOWN because they are in C
+        repository.moveWordsBetweenLists(listA, listC)
+        assertEquals(0, db.knownListDao().getWordIdsForList(listA).size)
+        assertEquals(2, db.knownListDao().getWordIdsForList(listC).size)
+        assertEquals(WordStatus.KNOWN, db.wordDao().getStatus(ids[0]))
+
+        // Batch assign word 2 to A and C, then clear all memberships -> reverts to UNKNOWN
+        repository.updateWordLists(ids[2], setOf(listA, listC))
+        assertEquals(setOf(listA, listC), repository.getListIdsForWord(ids[2]).toSet())
+        assertEquals(WordStatus.KNOWN, db.wordDao().getStatus(ids[2]))
+
+        repository.updateWordLists(ids[2], emptySet())
+        assertTrue(repository.getListIdsForWord(ids[2]).isEmpty())
+        assertEquals(WordStatus.UNKNOWN, db.wordDao().getStatus(ids[2]))
+    }
 }

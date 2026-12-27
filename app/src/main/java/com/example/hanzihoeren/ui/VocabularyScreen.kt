@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -27,7 +28,8 @@ import com.example.hanzihoeren.logic.VocabularyViewModel
 
 /**
  * Vocabulary management screen with `Alle | Bekannt | Listen` tabs, live search, `+` quick
- * list assignment, and exact per-list progress bars powered by database aggregate counts.
+ * list assignment (plus multi-select batch save), copy/move list actions, and exact per-list
+ * progress bars powered by database aggregate counts.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,6 +50,9 @@ fun VocabularyScreen(
     var showRenameDialog by remember { mutableStateOf<KnownListEntity?>(null) }
     var showDuplicateDialog by remember { mutableStateOf<KnownListEntity?>(null) }
     var showDeleteDialog by remember { mutableStateOf<KnownListEntity?>(null) }
+    var showCopyDialog by remember { mutableStateOf<KnownListEntity?>(null) }
+    var showMoveDialog by remember { mutableStateOf<KnownListEntity?>(null) }
+    var showListActionsMenu by remember { mutableStateOf(false) }
     var newListText by remember { mutableStateOf("") }
     var renameListText by remember { mutableStateOf("") }
     var duplicateListText by remember { mutableStateOf("") }
@@ -192,6 +197,33 @@ fun VocabularyScreen(
                                             }) {
                                                 Icon(Icons.Default.Edit, contentDescription = "Umbenennen")
                                             }
+                                            Box {
+                                                IconButton(onClick = { showListActionsMenu = true }) {
+                                                    Icon(Icons.Default.MoreVert, contentDescription = "Weitere Listenaktionen")
+                                                }
+                                                DropdownMenu(
+                                                    expanded = showListActionsMenu,
+                                                    onDismissRequest = { showListActionsMenu = false }
+                                                ) {
+                                                    val hasOtherLists = lists.size > 1
+                                                    DropdownMenuItem(
+                                                        text = { Text("Wörter kopieren nach…") },
+                                                        enabled = hasOtherLists,
+                                                        onClick = {
+                                                            showListActionsMenu = false
+                                                            showCopyDialog = activeList
+                                                        }
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = { Text("Wörter verschieben nach…") },
+                                                        enabled = hasOtherLists,
+                                                        onClick = {
+                                                            showListActionsMenu = false
+                                                            showMoveDialog = activeList
+                                                        }
+                                                    )
+                                                }
+                                            }
                                             IconButton(onClick = {
                                                 showDeleteDialog = activeList
                                             }) {
@@ -227,8 +259,8 @@ fun VocabularyScreen(
                             val next = if (word.status == WordStatus.KNOWN) WordStatus.UNKNOWN else WordStatus.KNOWN
                             viewModel.setWordStatus(word.id, next)
                         },
-                        onToggleWordInList = { listId ->
-                            viewModel.toggleWordInList(listId, word.id)
+                        onUpdateWordLists = { selectedIds ->
+                            viewModel.updateWordLists(word.id, selectedIds)
                         },
                         viewModel = viewModel
                     )
@@ -320,11 +352,39 @@ fun VocabularyScreen(
         )
     }
 
+    showCopyDialog?.let { source ->
+        TargetListPickerDialog(
+            title = "Wörter kopieren aus „${source.name}“",
+            description = "Kopiert alle Wörter in die gewählte Zielliste. Die Quellliste bleibt unverändert.",
+            targets = lists.filter { it.id != source.id },
+            confirmLabel = "Kopieren",
+            onConfirm = { target ->
+                viewModel.copyWordsBetweenLists(source.id, target.id)
+                showCopyDialog = null
+            },
+            onDismiss = { showCopyDialog = null }
+        )
+    }
+
+    showMoveDialog?.let { source ->
+        TargetListPickerDialog(
+            title = "Wörter verschieben aus „${source.name}“",
+            description = "Überträgt alle Wörter in die Zielliste und leert die Quellliste. Der Status bleibt „Bekannt“, da die Wörter in der Zielliste verbleiben.",
+            targets = lists.filter { it.id != source.id },
+            confirmLabel = "Verschieben",
+            onConfirm = { target ->
+                viewModel.moveWordsBetweenLists(source.id, target.id)
+                showMoveDialog = null
+            },
+            onDismiss = { showMoveDialog = null }
+        )
+    }
+
     showDeleteDialog?.let { list ->
         AlertDialog(
             onDismissRequest = { showDeleteDialog = null },
             title = { Text("Liste löschen?") },
-            text = { Text("Möchtest du „${list.name}“ wirklich löschen? Wörter, die in keiner anderen Liste liegen, werden wieder als unbekannt markiert.") },
+            text = { Text("Möchtest du „${list.name}“ wirklich löschen? Wörter, die in keiner anderen Liste liegen, fallen wieder auf „Unbekannt“ zurück.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -340,6 +400,52 @@ fun VocabularyScreen(
     }
 }
 
+@Composable
+private fun TargetListPickerDialog(
+    title: String,
+    description: String,
+    targets: List<KnownListEntity>,
+    confirmLabel: String,
+    onConfirm: (KnownListEntity) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selectedId by remember(targets) { mutableStateOf(targets.firstOrNull()?.id) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(description, style = MaterialTheme.typography.bodySmall)
+                targets.forEach { target ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = selectedId == target.id,
+                            onClick = { selectedId = target.id }
+                        )
+                        Text(target.name, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = selectedId != null,
+                onClick = {
+                    val chosen = targets.firstOrNull { it.id == selectedId } ?: return@TextButton
+                    onConfirm(chosen)
+                }
+            ) { Text(confirmLabel) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Abbrechen") }
+        }
+    )
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WordItem(
@@ -347,14 +453,15 @@ private fun WordItem(
     lists: List<KnownListEntity>,
     onSpeak: () -> Unit,
     onToggleStatus: () -> Unit,
-    onToggleWordInList: (Long) -> Unit,
+    onUpdateWordLists: (Set<Long>) -> Unit,
     viewModel: VocabularyViewModel
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    var showBatchDialog by remember { mutableStateOf(false) }
     var wordListIds by remember(word.id) { mutableStateOf<Set<Long>>(emptySet()) }
 
-    LaunchedEffect(showMenu) {
-        if (showMenu) {
+    LaunchedEffect(showMenu, showBatchDialog) {
+        if (showMenu || showBatchDialog) {
             viewModel.getWordListIds(word.id) { ids ->
                 wordListIds = ids.toSet()
             }
@@ -410,11 +517,20 @@ private fun WordItem(
                                         }
                                     },
                                     onClick = {
-                                        wordListIds = if (inList) wordListIds - list.id else wordListIds + list.id
-                                        onToggleWordInList(list.id)
+                                        val updated = if (inList) wordListIds - list.id else wordListIds + list.id
+                                        wordListIds = updated
+                                        onUpdateWordLists(updated)
                                     }
                                 )
                             }
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Mehrfachauswahl…") },
+                                onClick = {
+                                    showMenu = false
+                                    showBatchDialog = true
+                                }
+                            )
                         }
                     }
                 }
@@ -450,5 +566,48 @@ private fun WordItem(
                 )
             }
         }
+    }
+
+    if (showBatchDialog) {
+        var draftSelection by remember(wordListIds) { mutableStateOf(wordListIds) }
+        AlertDialog(
+            onDismissRequest = { showBatchDialog = false },
+            title = { Text("Listen für „${word.hanzi}“") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "Wird das Wort aus seiner letzten Liste entfernt, fällt es wieder auf „Unbekannt“ zurück.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    lists.forEach { list ->
+                        val checked = list.id in draftSelection
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { isChecked ->
+                                    draftSelection = if (isChecked) draftSelection + list.id else draftSelection - list.id
+                                }
+                            )
+                            Text(list.name, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onUpdateWordLists(draftSelection)
+                        showBatchDialog = false
+                    }
+                ) { Text("Speichern") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBatchDialog = false }) { Text("Abbrechen") }
+            }
+        )
     }
 }

@@ -32,8 +32,9 @@ import com.example.hanzihoeren.logic.SpeechPracticeViewModel
 import java.io.File
 
 /**
- * Stateful pronunciation training screen (WIP). Requests `RECORD_AUDIO` permission lazily and
- * delegates rendering to the stateless [SpeechPracticeContent] composable.
+ * Stateful pronunciation training screen (WIP). Requests `RECORD_AUDIO` permission lazily,
+ * launches the document picker for custom reference audio import, and delegates rendering to the
+ * stateless [SpeechPracticeContent] composable.
  */
 @Composable
 fun SpeechPracticeScreen(
@@ -50,6 +51,7 @@ fun SpeechPracticeScreen(
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val lastResult by viewModel.lastResult.collectAsStateWithLifecycle()
     val pronunciationStats by viewModel.pronunciationStats.collectAsStateWithLifecycle()
+    val hasCustomReference by viewModel.hasCustomReference.collectAsStateWithLifecycle()
 
     var hasPermission by remember {
         mutableStateOf(
@@ -61,6 +63,16 @@ fun SpeechPracticeScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasPermission = granted
+    }
+
+    val currentItem = practiceItems.getOrNull(currentIndex)
+    val referencePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val target = currentItem?.text
+        if (uri != null && target != null) {
+            viewModel.setCustomReference(target, uri)
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -82,6 +94,7 @@ fun SpeechPracticeScreen(
         errorMessage = errorMessage,
         lastResult = lastResult,
         pronunciationStats = pronunciationStats,
+        hasCustomReference = hasCustomReference,
         wavPath = wavFile.absolutePath,
         wavSizeBytes = if (wavFile.exists()) wavFile.length() else null,
         onSelectList = viewModel::setSelectedList,
@@ -96,6 +109,8 @@ fun SpeechPracticeScreen(
         onPlayRecording = viewModel::playRecording,
         onEvaluate = { item -> viewModel.evaluate(item.text, item.isSentence) },
         onPlayReference = { item -> viewModel.playReference(item.text) },
+        onImportReference = { referencePicker.launch(arrayOf("audio/*")) },
+        onResetReference = { item -> viewModel.resetCustomReference(item.text) },
         onNextItem = { viewModel.nextItem(practiceItems.size) },
         onClearError = viewModel::clearError
     )
@@ -114,6 +129,7 @@ fun SpeechPracticeContent(
     errorMessage: String?,
     lastResult: SpeechPracticeViewModel.SpeechResult?,
     pronunciationStats: List<PronunciationStatEntity>,
+    hasCustomReference: Boolean = false,
     wavPath: String = "",
     wavSizeBytes: Long? = null,
     onSelectList: (Long?) -> Unit,
@@ -122,6 +138,8 @@ fun SpeechPracticeContent(
     onPlayRecording: () -> Unit,
     onEvaluate: (SpeechPracticeItem) -> Unit,
     onPlayReference: (SpeechPracticeItem) -> Unit,
+    onImportReference: () -> Unit = {},
+    onResetReference: (SpeechPracticeItem) -> Unit = {},
     onNextItem: () -> Unit,
     onClearError: () -> Unit
 ) {
@@ -359,6 +377,36 @@ fun SpeechPracticeContent(
                                 color = MaterialTheme.colorScheme.tertiary
                             )
                         }
+                        Spacer(Modifier.height(12.dp))
+                        HorizontalDivider()
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (hasCustomReference) "Referenz: Eigene Audio" else "Referenz: TTS (Standard)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(
+                                    onClick = onImportReference,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                ) {
+                                    Text("Import", style = MaterialTheme.typography.labelMedium)
+                                }
+                                if (hasCustomReference) {
+                                    TextButton(
+                                        onClick = { onResetReference(currentItem) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                    ) {
+                                        Text("Reset", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -419,7 +467,7 @@ fun SpeechPracticeContent(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "Text-Ähnlichkeit: ${lastResult.textScore}% · Lautstärke/Energie (experimentell): ${lastResult.pitchScore}%",
+                                text = "Text-Ähnlichkeit (Levenshtein): ${lastResult.textScore}% · RMS-Energie (experimentell): ${lastResult.pitchScore}%",
                                 style = MaterialTheme.typography.bodySmall,
                                 textAlign = TextAlign.Center
                             )
@@ -441,7 +489,7 @@ fun SpeechPracticeContent(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "Pfad: $wavPath\nGröße: ${if (wavSizeBytes != null) "$wavSizeBytes Bytes" else "Nicht vorhanden"}",
+                                text = "Pfad: $wavPath\nGröße: ${if (wavSizeBytes != null) "$wavSizeBytes Bytes" else "Nicht vorhanden"}\nHinweis: Auswertung nutzt Live-SpeechRecognizer (experimentell).",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }

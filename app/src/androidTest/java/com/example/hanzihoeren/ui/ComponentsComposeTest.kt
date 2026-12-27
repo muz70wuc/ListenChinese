@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -15,9 +15,6 @@ import com.example.hanzihoeren.logic.CharacterPracticeItem
 import com.example.hanzihoeren.logic.SpeechPracticeItem
 import com.example.hanzihoeren.logic.SpeechPracticeViewModel
 import com.example.hanzihoeren.logic.TestQuestion
-import com.example.hanzihoeren.ui.CharacterPracticeContent
-import com.example.hanzihoeren.ui.SpeechPracticeContent
-import com.example.hanzihoeren.ui.TestPracticeContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -148,8 +145,11 @@ class ComponentsComposeTest {
     }
 
     @Test
-    fun speechPractice_wordAndSentenceModes_areClearlySeparated() {
+    fun speechPractice_wordAndSentenceModes_andCustomReferenceControls() {
         var isWordMode by mutableStateOf(true)
+        var hasCustomRef by mutableStateOf(false)
+        var importCalls = 0
+        var resetCalls = 0
 
         composeRule.setContent {
             MaterialTheme {
@@ -168,12 +168,21 @@ class ComponentsComposeTest {
                     errorMessage = null,
                     lastResult = SpeechPracticeViewModel.SpeechResult("你好", 100, 85, 95, isSentence = !isWordMode),
                     pronunciationStats = emptyList(),
+                    hasCustomReference = hasCustomRef,
                     onSelectList = {},
                     onSelectMode = { isWordMode = it },
                     onToggleRecording = {},
                     onPlayRecording = {},
                     onEvaluate = {},
                     onPlayReference = {},
+                    onImportReference = {
+                        importCalls += 1
+                        hasCustomRef = true
+                    },
+                    onResetReference = {
+                        resetCalls += 1
+                        hasCustomRef = false
+                    },
                     onNextItem = {},
                     onClearError = {}
                 )
@@ -182,6 +191,15 @@ class ComponentsComposeTest {
 
         composeRule.onNodeWithText("Einzelwörter · Aufnahme max. 8 s").assertIsDisplayed()
         composeRule.onNodeWithText("Wort 1 von 1").assertIsDisplayed()
+        composeRule.onNodeWithText("Referenz: TTS (Standard)").assertIsDisplayed()
+        composeRule.onNodeWithText("Reset").assertDoesNotExist()
+
+        composeRule.onNodeWithText("Import").performClick()
+        assertEquals(1, importCalls)
+        composeRule.onNodeWithText("Referenz: Eigene Audio").assertIsDisplayed()
+        composeRule.onNodeWithText("Reset").performClick()
+        assertEquals(1, resetCalls)
+        composeRule.onNodeWithText("Referenz: TTS (Standard)").assertIsDisplayed()
 
         composeRule.onNodeWithText("Satz-Modus").performClick()
         composeRule.onNodeWithText("n+0-Sätze · Aufnahme max. 15 s").assertIsDisplayed()

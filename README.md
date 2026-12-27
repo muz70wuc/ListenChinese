@@ -91,12 +91,15 @@ der Status kann umgeschaltet werden.
 - Die `+`-Aktion eines Wortes zeigt seine Listen und erlaubt, es zu einer Liste
   hinzuzufügen oder daraus zu entfernen.
 - Listen können erstellt, umbenannt, dupliziert oder (mit Bestätigungsdialog)
-  gelöscht werden. Der Daten-Layer unterstützt zudem `copyWordsBetweenLists`,
-  `moveWordsBetweenLists` und `updateWordLists` (aktuell noch ohne eigene
-  UI-Bedienelemente).
+  gelöscht werden. Über das Überlaufmenü (`Weitere Listenaktionen`) sind
+  **Wörter kopieren nach…** (`copyWordsBetweenLists`) und
+  **Wörter verschieben nach…** (`moveWordsBetweenLists`) verfügbar; über die
+  `+`-Aktion öffnet **Mehrfachauswahl…** einen Checkbox-Dialog für
+  `updateWordLists`.
 - Das Hinzufügen zu einer Liste markiert ein Wort als `KNOWN`; wird es aus
   seiner letzten Liste entfernt (oder seine letzte Liste gelöscht), fällt es
-  auf `UNKNOWN` zurück. Ein manuelles Umschalten eines einzelnen Wortes auf
+  auf `UNKNOWN` zurück. Lösch- und Mehrfachauswahldialoge weisen explizit auf
+  dieses Verhalten hin. Ein manuelles Umschalten eines einzelnen Wortes auf
   `UNKNOWN` belässt es in der Liste, sodass Listen-Fortschritte unter 100 %
   abbildbar bleiben.
 - Die Status-Chips unterscheiden **Bekannt** (`KNOWN`), **Lernend** (`LEARNING`)
@@ -120,9 +123,12 @@ Striche löschen, die Zeichnung prüfen und zum nächsten Zeichen wechseln.
   `character_stats` den aktiven Index nicht verspringen lässt.
 - Beim Listenwechsel werden gezeichnete Striche auch dann geleert, wenn der
   Index bereits auf `0` steht.
-- **Bewertungsgrenze (WIP):** `CharacterEvaluator` (`logic/analysis/`) erkennt
-  keine Strichfolge und vergleicht nicht die Form mit dem Zielzeichen; er
-  bewertet Bounding-Box-Proportionen (40 %) und Strichanzahl (60 %).
+- **Bewertungsgrenze (WIP):** `CharacterEvaluator` (`logic/analysis/`) bewertet
+  Bounding-Box-Proportionen (30 %), Strichanzahl (30 %), per Bogenlänge
+  resampelten Strichverlauf/Geradlinigkeit (25 %) und Flächenverteilung (15 %).
+  Eine echte Strichfolge- oder Formprüfung gegen `targetCharacter` erfordert
+  noch Vektor-Referenzdaten (z. B. MakeMeAHanzi), die nicht im APK enthalten
+  sind.
 
 ### Testen – Multiple-Choice-Wiederholung (`1..N`)
 
@@ -171,11 +177,13 @@ Empty-States und skalierter Schriftgröße für Sätze.
   der Übungseinträge bleibt während einer Sitzung stabil.
 - **Offene WIP-Grenzen:**
   - `SpeechRecognizer` wertet weiterhin live über das Mikrofon aus (nicht die
-    bereits aufgezeichnete WAV-Datei).
+    bereits aufgezeichnete WAV-Datei); Timeout- und Cancellation-Cleanup sind
+    abgesichert (`WORD_TIMEOUT_MS` / `SENTENCE_TIMEOUT_MS`).
   - Keine echte Pinyin-, Ton-Sandhi- oder F0-Tonhöhenerkennung.
-  - `custom_reference_audio` (Dateinamen per SHA-256-Hash) sowie
-    Import-/Reset-Methoden im ViewModel sind vorbereitet, besitzen aber noch
-    keine UI-Bedienelemente. Ohne eigene Referenz wird TTS verwendet.
+- **Eigene Referenz-Audios:** `custom_reference_audio` (Dateinamen per
+  SHA-256-Hash, Endung `.audio`) ist über **Import** / **Reset** direkt in der
+  Zielkarte verdrahtet. Fehlt eine eigene Datei oder schlägt die Wiedergabe
+  fehl, fällt die App automatisch auf TTS zurück.
 
 ## Projekt- und Paketstruktur
 
@@ -241,13 +249,12 @@ Konfigurationsänderungen erhalten.
   (API-37-Fix für `InputManager.getInstance()`), `androidx.test.ext:junit 1.3.0`.
 - **Bewusst zurückgestellt:**
   - `compose-bom` bleibt auf `2024.12.01` (kein erzwungener Sprung auf
-    `2026.12.00`).
+    `2026.12.00`); `ui-test-junit4` ist bereits auf
+    `androidx.compose.ui.test.junit4.v2` migriert.
   - `gradle.properties` behält die AGP-9-Kompatibilitätsflags
     (`android.newDsl=false`, `android.builtInKotlin=false` u. a.); die daraus
     resultierende `BaseAppModuleExtension`-Deprecation-Warnung bleibt bewusst
     bestehen, bis eine gezielte Migration auf die neue AGP-DSL erfolgt.
-  - Die Deprecation-Hinweise für `ui.test.junit4.v2.createComposeRule` /
-    `createAndroidComposeRule` wurden noch nicht migriert.
 
 ## Setup, Build & Tests
 
@@ -264,10 +271,11 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 Das Debug-APK liegt unter `app/build/outputs/apk/debug/`.
 
-- **JVM Unit- & Robolectric-Tests (`app/src/test/`):** 5 Testklassen (27 Tests)
-  für `ToneSandhiNormalizer`, `PitchContourAnalyzer`, `CharacterEvaluator`,
-  `TestSelector`/`Ranking` sowie Room-Listenstatistiken (>150 Wörter), CRUD und
-  Practice-Promotionen.
+- **JVM Unit- & Robolectric-Tests (`app/src/test/`):** 5 Testklassen (30 Tests)
+  für `ToneSandhiNormalizer`, `PitchContourAnalyzer`, `CharacterEvaluator`
+  (inkl. Resampling & Strichverlauf), `TestSelector`/`Ranking` sowie
+  Room-Listenstatistiken (>150 Wörter), CRUD, `copy`/`move`/`updateWordLists`
+  und Practice-Promotionen.
 - **Compose Instrumentation-Tests (`app/src/androidTest/ui/`):** 2 Testklassen
   (6 Tests) für Navigation über alle 5 Tabs, Listen-Lebenszyklus (`+`-Zuweisung,
   Status-Toggle, Duplizieren, Löschen), Schreib-Vorlage, `1..N`-Teststeuerung

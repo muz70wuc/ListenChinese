@@ -14,6 +14,7 @@ import com.example.hanzihoeren.logic.audio.SpeechRecognitionEngine
 import com.example.hanzihoeren.logic.audio.TtsManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -33,7 +34,8 @@ data class SpeechPracticeItem(
 /**
  * Coordinates the experimental pronunciation trainer (WIP) with separate word (max. 8 s) and
  * `n+0` sentence (max. 15 s) modes. Ensures [AudioRecorderManager] releases the microphone before
- * invoking [SpeechRecognitionEngine] and releases custom reference [MediaPlayer] instances cleanly.
+ * invoking [SpeechRecognitionEngine], manages custom reference WAV files (SHA-256 filenames with
+ * TTS fallback), and synchronizes all [MediaPlayer] lifecycles.
  */
 class SpeechPracticeViewModel(
     private val repository: PracticeRepository,
@@ -44,7 +46,9 @@ class SpeechPracticeViewModel(
 
     private val pronunciationStatDao = db.pronunciationStatDao()
     private val customReferenceDao = db.customReferenceDao()
+    private val referencePlayerLock = Any()
     private var referenceMediaPlayer: MediaPlayer? = null
+    private var evalJob: Job? = null
 
     val recorderManager = AudioRecorderManager(context).apply {
         onAutoStop = {
@@ -131,6 +135,9 @@ class SpeechPracticeViewModel(
     private val _lastResult = MutableStateFlow<SpeechResult?>(null)
     val lastResult: StateFlow<SpeechResult?> = _lastResult.asStateFlow()
 
+    private val _hasCustomReference = MutableStateFlow(false)
+    val hasCustomReference: StateFlow<Boolean> = _hasCustomReference.asStateFlow()
+
     data class SpeechResult(
         val recognizedText: String,
         val textScore: Int,
@@ -138,6 +145,28 @@ class SpeechPracticeViewModel(
         val finalScore: Int,
         val isSentence: Boolean = false
     )
+
+    init {
+        viewModelScope.launch {
+            combine(practiceItems, _currentIndex) { items, index ->
+                items.getOrNull(index)?.text
+            }.distinctUntilChanged().collect { targetText ->
+                refreshCustomReferenceState(targetText)
+            }
+        }
+    }
+
+    private suspend fun refreshCustomReferenceState(targetText: String?) {
+        if (targetText.isNullOrBlank()) {
+            _hasCustomReference.value = false
+            return
+        }
+        val exists = withContext(Dispatchers.IO) {
+            val path = customReferenceDao.getReferencePath(targetText)
+            path != null && File(path).exists()
+        }
+        _hasCustomReference.value = exists
+    }
 
     fun setSelectedList(listId: Long?) {
         if (_selectedListId.value == listId) return
@@ -158,6 +187,8 @@ class SpeechPracticeViewModel(
     }
 
     fun startRecording() {
+        evalJob?.cancel()
+        evalJob = null
         stopReferencePlayback()
         recorderManager.stopPlayback()
         _errorMessage.value = null
@@ -190,6 +221,7 @@ class SpeechPracticeViewModel(
     }
 
     fun evaluate(targetText: String, isSentence: Boolean = !_practiceModeWord.value) {
+        evalJob?.cancel()
         _isRecording.value = false
         // Always stop AudioRecord before starting SpeechRecognizer so both never contend for the mic.
         val audioFile = recorderManager.stopRecording()
@@ -197,9 +229,15 @@ class SpeechPracticeViewModel(
             _errorMessage.value = "Bitte zuerst eine Aufnahme starten und aufnehmen!"
             return
         }
-        viewModelScope.launch(Dispatchers.Default) {
+        evalJob = viewModelScope.launch(Dispatchers.Default) {
             runCatching {
-                val recognized = SpeechRecognitionEngine.recognize(context)
+                val timeoutMs = if (isSentence) {
+                    SpeechRecognitionEngine.SENTENCE_TIMEOUT_MS
+                } else {
+                    SpeechRecognitionEngine.WORD_TIMEOUT_MS
+                }
+                val recognized = SpeechRecognitionEngine.recognize(context, timeoutMs)
+                // Experimental scoring: Levenshtein text similarity (70%) + RMS energy buckets (30%).
                 val textScore = if (isSentence) {
                     ToneSandhiNormalizer.calculateSentenceSimilarity(targetText, recognized)
                 } else {
@@ -238,6 +276,7 @@ class SpeechPracticeViewModel(
                     )
                 )
             }.onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 withContext(Dispatchers.Main) {
                     _errorMessage.value = "Auswertungs-Fehler: ${e.localizedMessage ?: e.toString()}"
                 }
@@ -253,20 +292,27 @@ class SpeechPracticeViewModel(
             if (customPath != null && File(customPath).exists()) {
                 withContext(Dispatchers.Main) {
                     try {
-                        referenceMediaPlayer = MediaPlayer().apply {
-                            setOnCompletionListener { player ->
-                                player.release()
-                                if (referenceMediaPlayer === player) referenceMediaPlayer = null
+                        val player = MediaPlayer().apply {
+                            setOnCompletionListener { p ->
+                                synchronized(referencePlayerLock) {
+                                    if (referenceMediaPlayer === p) referenceMediaPlayer = null
+                                }
+                                try { p.release() } catch (_: Exception) {}
                             }
-                            setOnErrorListener { player, _, _ ->
-                                player.release()
-                                if (referenceMediaPlayer === player) referenceMediaPlayer = null
+                            setOnErrorListener { p, _, _ ->
+                                synchronized(referencePlayerLock) {
+                                    if (referenceMediaPlayer === p) referenceMediaPlayer = null
+                                }
+                                try { p.release() } catch (_: Exception) {}
                                 tts.speak(targetText)
                                 true
                             }
                             setDataSource(customPath)
                             prepare()
                             start()
+                        }
+                        synchronized(referencePlayerLock) {
+                            referenceMediaPlayer = player
                         }
                     } catch (_: Exception) {
                         stopReferencePlayback()
@@ -275,6 +321,7 @@ class SpeechPracticeViewModel(
                 }
             } else {
                 withContext(Dispatchers.Main) {
+                    _hasCustomReference.value = false
                     tts.speak(targetText)
                 }
             }
@@ -284,15 +331,22 @@ class SpeechPracticeViewModel(
     fun setCustomReference(targetText: String, uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val destFile = File(context.filesDir, "ref_${stableHash(targetText)}.wav")
-                context.contentResolver.openInputStream(uri)?.use { input ->
+                val destFile = File(context.filesDir, "ref_${stableHash(targetText)}.audio")
+                val inputStream = context.contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Referenzdatei konnte nicht geöffnet werden.")
+                inputStream.use { input ->
                     FileOutputStream(destFile).use { output ->
                         input.copyTo(output)
                     }
-                } ?: throw IllegalStateException("Referenzdatei konnte nicht geöffnet werden.")
+                }
+                if (destFile.length() == 0L) {
+                    destFile.delete()
+                    throw IllegalStateException("Ausgewählte Datei ist leer.")
+                }
                 customReferenceDao.upsertReference(
                     CustomReferenceEntity(targetText = targetText, audioPath = destFile.absolutePath)
                 )
+                refreshCustomReferenceState(targetText)
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     _errorMessage.value = "Fehler beim Laden der Referenzdatei: ${e.message}"
@@ -302,12 +356,14 @@ class SpeechPracticeViewModel(
     }
 
     fun resetCustomReference(targetText: String) {
+        stopReferencePlayback()
         viewModelScope.launch(Dispatchers.IO) {
             val existing = customReferenceDao.getReferencePath(targetText)
             customReferenceDao.deleteReference(targetText)
             if (existing != null) {
                 runCatching { File(existing).delete() }
             }
+            refreshCustomReferenceState(targetText)
         }
     }
 
@@ -324,6 +380,8 @@ class SpeechPracticeViewModel(
     }
 
     private fun stopAudioAndRecording() {
+        evalJob?.cancel()
+        evalJob = null
         _isRecording.value = false
         recorderManager.stopRecording()
         recorderManager.stopPlayback()
@@ -331,8 +389,12 @@ class SpeechPracticeViewModel(
     }
 
     private fun stopReferencePlayback() {
-        try { referenceMediaPlayer?.release() } catch (_: Exception) {}
-        referenceMediaPlayer = null
+        val playerToRelease = synchronized(referencePlayerLock) {
+            val current = referenceMediaPlayer
+            referenceMediaPlayer = null
+            current
+        }
+        try { playerToRelease?.release() } catch (_: Exception) {}
     }
 
     private fun stableHash(input: String): String {
@@ -341,6 +403,7 @@ class SpeechPracticeViewModel(
     }
 
     override fun onCleared() {
+        evalJob?.cancel()
         stopReferencePlayback()
         recorderManager.release()
         tts.shutdown()

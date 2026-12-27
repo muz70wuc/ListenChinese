@@ -23,6 +23,7 @@ import kotlin.math.sqrt
  */
 class AudioRecorderManager(private val context: Context) {
     private val recorderLock = Any()
+    private val playbackLock = Any()
 
     @Volatile
     private var recorder: AudioRecord? = null
@@ -196,25 +197,32 @@ class AudioRecorderManager(private val context: Context) {
         if (!hasRecording) return
         try {
             stopPlayback()
-            mediaPlayer = MediaPlayer().apply {
+            val player = MediaPlayer().apply {
                 setAudioAttributes(
                     AudioAttributes.Builder()
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                         .setUsage(AudioAttributes.USAGE_MEDIA)
                         .build()
                 )
-                setOnCompletionListener { player ->
-                    player.release()
-                    if (mediaPlayer === player) mediaPlayer = null
+                setOnCompletionListener { p ->
+                    synchronized(playbackLock) {
+                        if (mediaPlayer === p) mediaPlayer = null
+                    }
+                    try { p.release() } catch (_: Exception) {}
                 }
-                setOnErrorListener { player, _, _ ->
-                    player.release()
-                    if (mediaPlayer === player) mediaPlayer = null
+                setOnErrorListener { p, _, _ ->
+                    synchronized(playbackLock) {
+                        if (mediaPlayer === p) mediaPlayer = null
+                    }
+                    try { p.release() } catch (_: Exception) {}
                     true
                 }
                 setDataSource(wavFile.absolutePath)
                 prepare()
                 start()
+            }
+            synchronized(playbackLock) {
+                mediaPlayer = player
             }
         } catch (e: Exception) {
             stopPlayback()
@@ -223,8 +231,12 @@ class AudioRecorderManager(private val context: Context) {
     }
 
     fun stopPlayback() {
-        try { mediaPlayer?.release() } catch (_: Exception) {}
-        mediaPlayer = null
+        val playerToRelease = synchronized(playbackLock) {
+            val current = mediaPlayer
+            mediaPlayer = null
+            current
+        }
+        try { playerToRelease?.release() } catch (_: Exception) {}
     }
 
     fun release() {
